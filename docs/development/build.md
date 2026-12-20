@@ -17,6 +17,39 @@ pnpm check:portable
 
 CI 的 `check.yml` 运行同一项检查；`pnpm verify` 在这三个包有改动时运行它。
 
+## Linux 桌面预览
+
+Linux 构建沿用 GPUI Kit、主题、图标、翻译与进程视图模型。预览使用标题栏搜索框、横向导航、资源卡片与进程详情面板。采集器以普通用户权限通过 `/proc` 与 `/sys` 读取进程、CPU、内存、磁盘、物理网卡以及驱动公开的 GPU 利用率。性能页显示最近一分钟的读数；接口未提供的数据以横线表示。
+
+对启用 NVIDIA 驱动的显卡，采集器按 PCI 地址读取 NVML 提供的利用率、显存、温度、频率和功耗。进程列表仅对有近期驱动样本的进程显示 GPU 使用率。显卡休眠时保留设备信息并跳过驱动查询。
+
+**服务**列出 systemd 系统服务与用户服务，可启动、停止或重启用户服务。**启动应用**读取 XDG 自动启动项，开关只写入用户配置目录。**连接**显示当前网络命名空间的 TCP 和 UDP 套接字；双击有进程标识的连接可查看该进程。
+
+**历史记录**按约 5 秒或较慢的采样间隔记录资源读数和活跃进程，可回看最近一小时。历史数据保存在 XDG 状态目录的 `argus-linux/history` 中。**组件**提供独立监视窗口；托盘图标和面板负载指示器通过 StatusNotifierItem 接入兼容桌面。**设置**可调整语言、主题、字号、默认页面、采样间隔和历史记录。个人设置保存在 XDG 配置目录的 `argus-linux/settings.json` 中。
+
+准备可用的 C/C++ 编译器和 Fontconfig、FreeType、Wayland、X11、XKB 的开发包后，在 Linux 桌面会话中运行：
+
+```sh
+cargo build --locked -p argus --bin argus
+target/debug/argus
+cargo test --locked -p argus-core --test linux_snapshot
+```
+
+`--snapshot` 输出一次采样供诊断使用；`--smoke-test` 打开预览窗口、等待两次实时更新后退出。
+
+从仓库根目录构建快速配置后，可用 [Linux 界面探针](../../tools/linux-probe/run.sh) 在独立的 X11 显示和会话总线上验证界面。探针使用临时设置和启动项。需要 Python 3、python-xlib、Xvfb、xvfb-run、xauth、xdotool 和 dbus-run-session；控件验证还需 PyGObject（Gio）和 gdbus，保存截图需 ImageMagick 7。
+
+```sh
+cargo build --profile quick --locked -p argus --bin argus
+tools/linux-probe/run.sh target/quick/argus controls
+tools/linux-probe/run.sh target/quick/argus devices --output target/linux-shots
+tools/linux-probe/run.sh target/quick/argus motion-on
+tools/linux-probe/run.sh target/quick/argus motion-off
+tools/linux-probe/run.sh target/quick/argus benchmark
+```
+
+`controls` 检查启动项、主题、监视窗口及托盘注册；`devices` 检查处理器、网络与显卡页面的切换。`benchmark` 输出标签页响应时间、滚动和图表的可见变化次数及进程占用单核 CPU 的百分比。比较两个版本时，应使用同一台机器、相同的依赖和窗口尺寸，分开运行。Xvfb 的结果仅代表该测试环境。
+
 ## 构建脚本
 
 `scripts/build.mjs` 先构建任务管理器启动器与恢复程序，再将它们嵌入 `argus.exe`。`scripts/bundle.mjs` 调用 NSIS 生成安装包，并校验主程序 PE 架构，以及主程序从 `comctl32.dll` 导入的函数在系统自带的 5.82 版中均存在（原因见[程序资源与图标](#程序资源与图标)）。

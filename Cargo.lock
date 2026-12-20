@@ -344,6 +344,7 @@ dependencies = [
  "url",
  "windows 0.101.0",
  "windows-core 0.101.0",
+ "zbus 5.19.0",
 ]
 
 [[package]]
@@ -367,6 +368,8 @@ name = "argus-core"
 version = "0.9.1"
 dependencies = [
  "arc-swap",
+ "libc",
+ "libloading",
  "log",
  "miniz_oxide 0.9.1",
  "png",

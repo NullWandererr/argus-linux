@@ -80,6 +80,8 @@ pub enum GpuUtilSource {
     Windows,
     Process,
     Nvml,
+    LinuxSysfs,
+    Unavailable,
 }
 
 impl GpuUtilSource {
@@ -88,6 +90,8 @@ impl GpuUtilSource {
             Self::Windows => "windows",
             Self::Process => "process",
             Self::Nvml => "nvml",
+            Self::LinuxSysfs => "linuxSysfs",
+            Self::Unavailable => "unavailable",
         }
     }
 }

@@ -57,6 +57,7 @@ mod users;
 mod visibility;
 mod welcome;
 mod widgets;
+use crate::chrome::PAGES;
 use crate::{Options, native_runtime::Host};
 use answers::Answer;
 use argus_core::tr;
@@ -89,18 +90,6 @@ const DISK_RAW_HEX: &str = "diskRawHex";
 /// Minutes hidden before the window gives its memory back; 0 for never.
 const RELEASE_HIDDEN_MINUTES: [u64; 4] = [0, 1, 10, 30];
 const DEFAULT_RELEASE_HIDDEN_MINUTES: u64 = 10;
-/// The pages in the navigation's order (`Page::ALL`), each with its icon.
-const PAGES: [(Page, &str); 9] = [
-    (Page::Processes, "ProcessesIcon"),
-    (Page::Performance, "PulseIcon"),
-    (Page::Services, "ServicesIcon"),
-    (Page::Startup, "PowerIcon"),
-    (Page::Network, "GlobeIcon"),
-    (Page::History, "HistoryIcon"),
-    (Page::Components, "ComponentsIcon"),
-    (Page::Settings, "SettingsIcon"),
-    (Page::About, "InfoIcon"),
-];
 /// The pages a start can open on (the `startPage` preference).
 fn start_pages() -> impl Iterator<Item = &'static (Page, &'static str)> {
     PAGES.iter().filter(|(page, _)| page.opens_at_start())

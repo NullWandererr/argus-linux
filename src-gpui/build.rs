@@ -10,6 +10,9 @@ fn main() {
     let version = build_version::detect();
     println!("cargo:rustc-env=ARGUS_VERSION={}", version.full);
     println!("cargo:rustc-env=ARGUS_BUILD_NUMBER={}", version.build);
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
     app_resource::configure(&app_resource::Program {
         bin: "argus",
         description: None,

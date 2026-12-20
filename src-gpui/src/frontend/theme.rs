@@ -3,6 +3,8 @@ use gpui_kit::component::{ActiveTheme, Icon, Theme, ThemeMode};
 use gpui_kit::*;
 
 use super::units::{ByteUnit, ByteUnitExt};
+pub use crate::chrome::dimension;
+pub use crate::product_theme::{design, parse_color, token};
 use argus_view_logic::fonts::FontRole;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -87,16 +89,6 @@ fn remainder(under: Hsla, over: Hsla) -> Hsla {
         a: 1. - (1. - over.a) / (1. - under.a),
         ..over
     }
-}
-/// A colour token of the active mode, falling back to the light value.
-pub fn token(name: &str, dark: bool) -> Hsla {
-    let design = design();
-    parse_color(
-        design[if dark { "dark" } else { "light" }][name]
-            .as_str()
-            .or_else(|| design["light"][name].as_str())
-            .expect("theme token"),
-    )
 }
 /// A product token without a component-library role, for the active mode.
 pub fn role(cx: &App, key: &str) -> Hsla {
@@ -343,12 +335,6 @@ impl gpui_kit::base::RootPlugin for ProductSurface {
                 .refine(&StyleRefinement::default().bg(gpui_kit::gpui::transparent_black()));
         }
     }
-}
-pub fn design() -> &'static serde_json::Value {
-    static DESIGN: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
-    DESIGN.get_or_init(|| {
-        serde_json::from_str(include_str!("../../../resources/theme.json")).expect("product theme")
-    })
 }
 /// Large figures and titles use the display optical size where the system
 /// has it, or the interface family the user chose.
@@ -598,9 +584,6 @@ fn resolve_families(cx: &App) {
         FONT_EPOCH.set(FONT_EPOCH.get().wrapping_add(1));
     }
 }
-pub fn dimension(key: &str) -> Pixels {
-    px(design()["layout"][key].as_f64().expect("layout token") as f32)
-}
 thread_local! {
     /// The base font size (`fontSize`) over the theme's, see `font`.
     static FONT_SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.) };
@@ -709,25 +692,7 @@ pub fn transition_slow(cx: &App) -> gpui_kit::base::motion::Transition {
 pub fn transition() -> gpui_kit::base::motion::Transition {
     gpui_kit::base::motion::Transition::new(motion_duration())
 }
-/// A CSS cubic-bezier timing function sampled at `t`.
-pub fn bezier(x1: f32, y1: f32, x2: f32, y2: f32, t: f32) -> f32 {
-    let t = t.clamp(0., 1.);
-    let curve = |a: f32, b: f32, s: f32| {
-        let u = 1. - s;
-        3. * u * u * s * a + 3. * u * s * s * b + s * s * s
-    };
-    // Solve x(s) = t by bisection; the curves used here are monotonic in x.
-    let (mut low, mut high) = (0f32, 1f32);
-    for _ in 0..24 {
-        let mid = (low + high) / 2.;
-        if curve(x1, x2, mid) < t {
-            low = mid;
-        } else {
-            high = mid;
-        }
-    }
-    curve(y1, y2, (low + high) / 2.)
-}
+pub use crate::easing::{bezier, ease_enter, ease_in, ease_move, ease_out};
 /// `from` moved toward `to` by `t`, the way CSS animates and `color-mix`es
 /// colours: premultiplied sRGB, alpha included. (`Hsla::blend` keeps the
 /// first colour's alpha, so it cannot bring a translucent stroke to the accent.)
@@ -747,25 +712,6 @@ pub fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
     }
     .into()
 }
-/// Fluent's decelerating entrance curve.
-pub fn ease_out(t: f32) -> f32 {
-    bezier(0.1, 0.9, 0.2, 1., t)
-}
-/// The page's entrance, which slides in without fading: an ease-out cubic.
-/// Fluent's entrance curve leaves the move to a fade and front-loads it: a
-/// page drawn in place at once jumped most of the way in its first frames,
-/// then crept the last pixels.
-pub fn ease_enter(t: f32) -> f32 {
-    bezier(0.33, 1., 0.68, 1., t)
-}
-/// Fluent's accelerating exit curve.
-pub fn ease_in(t: f32) -> f32 {
-    bezier(0.7, 0., 1., 0.5, t)
-}
-/// Fluent's curve for things moving between two places.
-pub fn ease_move(t: f32) -> f32 {
-    bezier(0.33, 0., 0.1, 1., t)
-}
 /// A transition of `ms` milliseconds on one of the curves above.
 pub fn fluent(ms: u64, curve: fn(f32) -> f32) -> gpui_kit::base::motion::Transition {
     gpui_kit::base::motion::Transition::new(std::time::Duration::from_millis(ms)).ease(curve)
@@ -778,26 +724,6 @@ pub fn motion_duration() -> std::time::Duration {
         .parse()
         .expect("motion milliseconds");
     std::time::Duration::from_millis(milliseconds)
-}
-pub(super) fn parse_color(css: &str) -> Hsla {
-    if let Some(hex) = css.strip_prefix('#') {
-        return rgb(u32::from_str_radix(hex, 16).expect("theme hex color")).into();
-    }
-    let components = css
-        .strip_prefix("rgb(")
-        .and_then(|s| s.strip_suffix(')'))
-        .expect("theme RGB color")
-        .split_whitespace()
-        .filter(|p| *p != "/")
-        .map(|p| p.parse::<f32>().expect("theme color component"))
-        .collect::<Vec<_>>();
-    Rgba {
-        r: components[0] / 255.,
-        g: components[1] / 255.,
-        b: components[2] / 255.,
-        a: components.get(3).copied().unwrap_or(1.),
-    }
-    .into()
 }
 /// A product icon in `color`: the Lucide icon named for it (`assets`), in
 /// the interface's stroke.

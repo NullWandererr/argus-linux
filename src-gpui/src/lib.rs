@@ -1,3 +1,5 @@
+#![cfg(windows)]
+
 mod activation;
 mod admin;
 mod app_command;
@@ -5,6 +7,7 @@ mod async_runtime;
 mod automation;
 mod autostart;
 mod catalog;
+mod chrome;
 mod commands;
 
 mod diagnostics;
@@ -22,10 +25,13 @@ mod logging;
 mod memory_pressure;
 mod memory_report;
 pub use memory_report::allocator::CountingAllocator;
+mod easing;
+mod icon_pose;
 mod native_runtime;
 mod packaging;
 mod platform;
 mod portable_cleanup;
+mod product_theme;
 mod regional;
 mod restart;
 mod sampler;

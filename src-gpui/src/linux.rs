@@ -1,0 +1,142 @@
+//! Linux desktop host for the shared Argus models, resources and view logic.
+
+mod animation;
+#[path = "frontend/assets.rs"]
+mod assets;
+#[path = "catalog.rs"]
+mod catalog;
+mod components;
+mod desktop;
+mod inventory;
+#[allow(dead_code)]
+#[path = "frontend/motion.rs"]
+mod motion;
+mod performance;
+mod preferences;
+mod processes;
+#[allow(dead_code)]
+#[path = "frontend/shift.rs"]
+mod shift;
+mod tables;
+mod timeline;
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use argus_core::{i18n, procfs::LinuxCollector};
+use gpui_kit::{
+    component::{Theme, ThemeMode, TitleBar},
+    *,
+};
+
+struct Shell(Entity<desktop::Desktop>);
+
+impl Render for Shell {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.0.clone().cached(StyleRefinement::default().size_full())
+    }
+}
+
+pub fn run() -> anyhow::Result<()> {
+    catalog::register();
+    if let Some(locale) = ["ARGUS_LOCALE", "LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .find_map(|value| {
+            i18n::Locale::from_tag(value.split('.').next()?.replace('_', "-").as_str())
+        })
+    {
+        catalog::set_locale(locale);
+    }
+
+    let mut collector = LinuxCollector::new()?;
+    let initial = collector.sample()?;
+    if std::env::args().any(|arg| arg == "--snapshot") {
+        println!("{}", serde_json::to_string(&initial)?);
+        return Ok(());
+    }
+
+    let smoke = std::env::args().any(|arg| arg == "--smoke-test");
+    let prefs = if smoke {
+        preferences::Prefs::default()
+    } else {
+        preferences::Prefs::load()
+    };
+    if let Some(locale) = prefs.language {
+        catalog::set_locale(locale);
+    }
+    let history = timeline::Timeline::new(
+        if smoke {
+            Default::default()
+        } else {
+            timeline::restore(initial.timestamp)
+        },
+        !smoke,
+    );
+    let interval = Arc::new(std::sync::atomic::AtomicU64::new(prefs.seconds));
+    let sampling_interval = interval.clone();
+    let (send, receive) = smol::channel::bounded(1);
+    std::thread::spawn(move || {
+        while !send.is_closed() {
+            std::thread::sleep(Duration::from_secs(
+                sampling_interval.load(std::sync::atomic::Ordering::Relaxed),
+            ));
+            if let Ok(snapshot) = collector.sample() {
+                let _ = send.try_send(snapshot);
+            }
+        }
+    });
+
+    let result = Arc::new(Mutex::new(Ok(())));
+    let window_result = result.clone();
+    gpui_kit::application()
+        .with_assets(assets::Assets)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            let desired = size(px(1280.), px(780.));
+            let size = cx.primary_display().map_or(desired, |display| {
+                desired.min(&display.visible_bounds().size)
+            });
+            let opened = gpui_kit::open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::centered(None, size, cx)),
+                    window_min_size: Some(size.min(&gpui_kit::size(px(740.), px(470.)))),
+                    app_id: Some("dev.argus.taskmanager.linux".into()),
+                    focus: !smoke,
+                    ..TitleBar::window_options()
+                },
+                cx,
+                move |window, cx| {
+                    window.set_window_title("Argus");
+                    window.on_window_should_close(cx, |_, cx| {
+                        cx.quit();
+                        true
+                    });
+                    let dark = prefs.dark(window);
+                    Theme::change(
+                        if dark {
+                            ThemeMode::Dark
+                        } else {
+                            ThemeMode::Light
+                        },
+                        Some(window),
+                        cx,
+                    );
+                    let desktop = cx.new(|cx| {
+                        desktop::Desktop::new(
+                            initial, receive, dark, smoke, prefs, history, interval, window, cx,
+                        )
+                    });
+                    cx.new(|_| Shell(desktop))
+                },
+            );
+            cx.spawn(async move |cx| {
+                if let Err(error) = opened.await {
+                    *window_result.lock().unwrap() = Err(error);
+                    cx.update(|cx| cx.quit());
+                }
+            })
+            .detach();
+        });
+    std::mem::replace(&mut *result.lock().unwrap(), Ok(()))
+}
