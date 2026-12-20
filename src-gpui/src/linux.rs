@@ -7,8 +7,9 @@ mod assets;
 mod catalog;
 mod components;
 mod desktop;
-mod launch_key;
+mod instance;
 mod inventory;
+mod launch_key;
 #[allow(dead_code)]
 #[path = "frontend/motion.rs"]
 mod motion;
@@ -34,11 +35,24 @@ struct Shell(Entity<desktop::Desktop>);
 
 impl Render for Shell {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        self.0.clone().cached(StyleRefinement::default().size_full())
+        self.0
+            .clone()
+            .cached(StyleRefinement::default().size_full())
     }
 }
 
 pub fn run() -> anyhow::Result<()> {
+    let snapshot = std::env::args().any(|arg| arg == "--snapshot");
+    let smoke = std::env::args().any(|arg| arg == "--smoke-test");
+    let (raise, requests) = smol::channel::unbounded();
+    let _bus = if snapshot || smoke {
+        None
+    } else {
+        match instance::connect(raise)? {
+            instance::Role::Forwarded => return Ok(()),
+            instance::Role::Primary(connection) => connection,
+        }
+    };
     catalog::register();
     if let Some(locale) = ["ARGUS_LOCALE", "LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
@@ -52,12 +66,11 @@ pub fn run() -> anyhow::Result<()> {
 
     let mut collector = LinuxCollector::new()?;
     let initial = collector.sample()?;
-    if std::env::args().any(|arg| arg == "--snapshot") {
+    if snapshot {
         println!("{}", serde_json::to_string(&initial)?);
         return Ok(());
     }
 
-    let smoke = std::env::args().any(|arg| arg == "--smoke-test");
     let prefs = if smoke {
         preferences::Prefs::default()
     } else {
@@ -131,8 +144,18 @@ pub fn run() -> anyhow::Result<()> {
                     cx.new(|_| Shell(desktop))
                 },
             );
-            cx.spawn(async move |cx| {
-                if let Err(error) = opened.await {
+            cx.spawn(async move |cx| match opened.await {
+                Ok((main, _)) => {
+                    while let Ok(token) = requests.recv().await {
+                        if main
+                            .update(cx, |_, w, _| instance::present(w, token))
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                }
+                Err(error) => {
                     *window_result.lock().unwrap() = Err(error);
                     cx.update(|cx| cx.quit());
                 }

@@ -29,6 +29,9 @@ tempfile = "3"
 time = { version = "0.3", features = ["parsing", "local-offset"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+raw-window-handle = "0.6"
+wayland-client = { version = "0.31", features = ["system"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 zbus = "=5.19.0"
 
 [target.'cfg(windows)'.dependencies]

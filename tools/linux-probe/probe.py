@@ -185,6 +185,10 @@ def check_devices(probe):
 
 
 def check_controls(probe, prefs):
+    subprocess.run([probe.binary], check=True, timeout=8)
+    windows = command("xdotool", "search", "--onlyvisible", "--name", "^Argus$").splitlines()
+    if windows != [probe.wid] or probe.app.poll() is not None:
+        raise RuntimeError("Launching Argus again did not reuse the original window")
     entry = Path(os.environ["XDG_CONFIG_DIRS"]) / "autostart/argus-fixture.desktop"
     override = prefs.parents[1] / "autostart" / entry.name
     entry.parent.mkdir(parents=True)
@@ -216,7 +220,7 @@ def check_controls(probe, prefs):
                         "org.kde.StatusNotifierItem", "Id")
         if "argus" not in reply:
             raise RuntimeError(f"Unexpected tray item {reply}")
-    return {"controls": ["startup", "theme", "monitor", "tray", "panel"]}
+    return {"controls": ["single-instance", "startup", "theme", "monitor", "tray", "panel"]}
 
 
 def main():
