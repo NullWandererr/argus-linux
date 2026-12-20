@@ -151,6 +151,10 @@
     }
   },
   "hotkey": {
+    "openApp": "Abrir Argus",
+    "occupied": "KDE ya usa esa combinación. Elige otra.",
+    "kdeUnavailable": "El atajo del lanzador de Argus no está disponible en KDE Plasma.",
+    "chooseModifier": "Elige Ctrl, Alt o Meta y pulsa una tecla, o usa una tecla de función.",
     "title": "Mostrar u ocultar Argus",
     "help": "Pulse y suelte una combinación de teclas para guardarla. Esc cancela; Backspace desactiva el atajo.",
     "recording": "Presione una nueva combinación de teclas…",

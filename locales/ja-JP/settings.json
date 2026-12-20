@@ -151,6 +151,10 @@
     }
   },
   "hotkey": {
+    "openApp": "Argus を開く",
+    "occupied": "この組み合わせは KDE が使用しています。別のものを選んでください。",
+    "kdeUnavailable": "KDE Plasma で Argus の起動ショートカットを利用できません。",
+    "chooseModifier": "Ctrl、Alt、Meta のいずれかを選んでキーを押すか、ファンクションキーを使ってください。",
     "title": "Argus を表示または非表示",
     "help": "キーの組み合わせを押して放し、保存します。Esc でキャンセルします。Backspace キーを押すとショートカットがオフになります。",
     "recording": "新しいキーの組み合わせを押してください…",

@@ -151,6 +151,10 @@
     }
   },
   "hotkey": {
+    "openApp": "Argus öffnen",
+    "occupied": "KDE verwendet diese Tastenkombination bereits. Wählen Sie eine andere.",
+    "kdeUnavailable": "Der Kurzbefehl zum Starten von Argus ist in KDE Plasma nicht verfügbar.",
+    "chooseModifier": "Wählen Sie Strg, Alt oder Meta und drücken Sie eine Taste, oder verwenden Sie eine Funktionstaste.",
     "title": "Argus ein- oder ausblenden",
     "help": "Drücken Sie eine Tastenkombination und lassen Sie sie wieder los, um sie zu speichern. Esc bricht ab; Mit der Rücktaste wird die Tastenkombination deaktiviert.",
     "recording": "Drücken Sie eine neue Tastenkombination…",

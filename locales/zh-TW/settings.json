@@ -129,6 +129,10 @@
     }
   },
   "hotkey": {
+    "openApp": "開啟 Argus",
+    "occupied": "KDE 已使用這組快捷鍵，請選擇其他組合。",
+    "kdeUnavailable": "KDE Plasma 中的 Argus 啟動器快捷鍵無法使用。",
+    "chooseModifier": "選擇 Ctrl、Alt 或 Meta 後按一個鍵，也可以使用功能鍵。",
     "title": "顯示或隱藏 Argus",
     "help": "按住組合鍵再放開即可儲存；按 Esc 取消，按 Backspace 停用快速鍵。",
     "recording": "按下新的組合鍵…",

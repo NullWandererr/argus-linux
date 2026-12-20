@@ -151,6 +151,10 @@
     }
   },
   "hotkey": {
+    "openApp": "Ouvrir Argus",
+    "occupied": "KDE utilise déjà ce raccourci. Choisissez-en un autre.",
+    "kdeUnavailable": "Le raccourci du lanceur Argus est indisponible dans KDE Plasma.",
+    "chooseModifier": "Choisissez Ctrl, Alt ou Meta puis appuyez sur une touche, ou utilisez une touche de fonction.",
     "title": "Afficher ou masquer Argus",
     "help": "Appuyez et relâchez une combinaison de touches pour l’enregistrer. Esc annule ; Retour arrière désactive le raccourci.",
     "recording": "Appuyez sur une nouvelle combinaison de touches…",

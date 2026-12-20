@@ -297,7 +297,13 @@ impl Desktop {
                             self.choices(
                                 Setting::Language,
                                 Locale::ALL
-                                    .map(|l| (l.tag().into(), language_name(l).into()))
+                                    .map(|l| {
+                                        let name = text(&format!(
+                                            "common.languageName.{}",
+                                            l.tag().replace('-', "")
+                                        ));
+                                        (l.tag().into(), name)
+                                    })
                                     .to_vec(),
                                 i18n::locale().tag().into(),
                                 true,
@@ -374,6 +380,7 @@ impl Desktop {
                         ),
                     )),
                     2 => {
+                        cards.push(("settings.hotkey.openApp", sym, self.launch_key_control(cx)));
                         for (k, v) in [
                             ("settings.shortcuts.navigation", "Ctrl + 1 … 9"),
                             ("settings.shortcuts.cyclePages", "Ctrl + Tab"),
@@ -552,23 +559,5 @@ impl Desktop {
         } else {
             items.into_any_element()
         }
-    }
-}
-fn language_name(l: Locale) -> &'static str {
-    match l {
-        Locale::EsEs => "Español",
-        Locale::EnUs => "English",
-        Locale::DeDe => "Deutsch",
-        Locale::FrFr => "Français",
-        Locale::JaJp => "日本語",
-        Locale::ZhCn => "简体中文",
-        Locale::ZhTw => "繁體中文",
-        Locale::KoKr => "한국어",
-        Locale::PtBr => "Português",
-        Locale::RuRu => "Русский",
-        Locale::TrTr => "Türkçe",
-        Locale::UkUa => "Українська",
-        Locale::HeIl => "עברית",
-        Locale::ArSa => "العربية",
     }
 }

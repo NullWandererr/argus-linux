@@ -151,6 +151,10 @@
     }
   },
   "hotkey": {
+    "openApp": "Open Argus",
+    "occupied": "KDE already uses this shortcut. Choose another.",
+    "kdeUnavailable": "The Argus launcher shortcut is unavailable in KDE Plasma.",
+    "chooseModifier": "Choose Ctrl, Alt or Meta and press a key, or use a function key.",
     "title": "Show or hide Argus",
     "help": "Press and release a key combination to save it. Esc cancels; Backspace turns the shortcut off.",
     "recording": "Press a new key combination…",

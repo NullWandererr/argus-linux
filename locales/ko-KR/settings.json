@@ -151,6 +151,10 @@
     }
   },
   "hotkey": {
+    "openApp": "Argus 열기",
+    "occupied": "KDE에서 이미 사용하는 단축키입니다. 다른 조합을 선택하세요.",
+    "kdeUnavailable": "KDE Plasma에서 Argus 실행 단축키를 사용할 수 없습니다.",
+    "chooseModifier": "Ctrl, Alt 또는 Meta를 선택하고 키를 누르거나 기능 키를 사용하세요.",
     "title": "Argus 표시 또는 숨기기",
     "help": "키 조합을 눌렀다 떼면 저장됩니다. Esc를 누르면 취소되고, Backspace를 누르면 바로 가기 키가 꺼집니다.",
     "recording": "새 키 조합을 누르세요…",

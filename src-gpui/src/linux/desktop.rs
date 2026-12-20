@@ -29,7 +29,8 @@ use crate::{
 pub(super) struct Desktop {
     pub snapshot: Arc<Snapshot>,
     pub search: Entity<InputState>,
-    focus: FocusHandle,
+    pub(super) focus: FocusHandle,
+    pub(super) launch_key: super::launch_key::Editor,
     pub page: Page,
     pub view: ProcessView,
     pub order: ProcessColumn,
@@ -162,6 +163,7 @@ impl Desktop {
             snapshot: Arc::new(Snapshot::default()),
             search,
             focus,
+            launch_key: Default::default(),
             page: Page::Processes,
             view: ProcessView::Tree,
             order: ProcessColumn::Name,
@@ -211,6 +213,10 @@ impl Desktop {
         self.queries
             .insert(self.page, self.search.read(cx).value().to_string());
         self.page = page;
+        self.launch_key.recording = false;
+        if page == Page::Settings {
+            self.update_launch_key(None, cx);
+        }
         self.table.reset();
         self.choice = None;
         self.section_scroll = ScrollHandle::new();
@@ -548,6 +554,14 @@ impl Render for Desktop {
             .text_color(token("ink", self.dark))
             .text_size(px(self.prefs.font as f32))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.page == Page::Settings
+                    && this.launch_key.recording
+                    && this.focus.is_focused(window)
+                {
+                    this.capture_launch_key(&event.keystroke, cx);
+                    cx.stop_propagation();
+                    return;
+                }
                 if !event.keystroke.modifiers.control {
                     return;
                 }

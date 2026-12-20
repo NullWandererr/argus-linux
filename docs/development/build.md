@@ -27,6 +27,12 @@ Linux 构建沿用 GPUI Kit、主题、图标、翻译与进程视图模型。�
 
 **历史记录**按约 5 秒或较慢的采样间隔记录资源读数和活跃进程，可回看最近一小时。历史数据保存在 XDG 状态目录的 `argus-linux/history` 中。**组件**提供独立监视窗口；托盘图标和面板负载指示器通过 StatusNotifierItem 接入兼容桌面。**设置**可调整语言、主题、字号、默认页面、采样间隔和历史记录。个人设置保存在 XDG 配置目录的 `argus-linux/settings.json` 中。
 
+### KDE 启动快捷键
+
+在 KDE Plasma 上，安装并注册 `dev.argus.taskmanager.linux.desktop` 启动器后，可在**设置 → 键盘快捷键 → 打开 Argus** 中更改全局快捷键。单击更改后按下组合键，或先单击修饰键，再按主键。KDE 保存设置，即使关闭 Argus 也能使用该快捷键。已有其他操作占用组合键时，原快捷键保持有效。
+
+### 构建并验证 Linux 预览版
+
 准备可用的 C/C++ 编译器和 Fontconfig、FreeType、Wayland、X11、XKB 的开发包后，在 Linux 桌面会话中运行：
 
 ```sh

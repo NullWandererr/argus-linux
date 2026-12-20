@@ -151,6 +151,10 @@
     }
   },
   "hotkey": {
+    "openApp": "Argus’u aç",
+    "occupied": "KDE bu kısayolu zaten kullanıyor. Başka bir kısayol seçin.",
+    "kdeUnavailable": "Argus başlatma kısayolu KDE Plasma içinde kullanılamıyor.",
+    "chooseModifier": "Ctrl, Alt veya Meta’yı seçip bir tuşa basın ya da bir işlev tuşu kullanın.",
     "title": "Argus'u göster veya gizle",
     "help": "Kaydetmek için bir tuş bileşimine basıp bırakın. Esc iptal eder; Backspace kısayolu kapatır.",
     "recording": "Yeni bir tuş bileşimine basın…",

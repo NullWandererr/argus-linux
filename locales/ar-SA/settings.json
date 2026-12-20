@@ -151,6 +151,10 @@
     }
   },
   "hotkey": {
+    "openApp": "فتح Argus",
+    "occupied": "يستخدم KDE هذا الاختصار بالفعل. اختر اختصارًا آخر.",
+    "kdeUnavailable": "اختصار تشغيل Argus غير متاح في KDE Plasma.",
+    "chooseModifier": "اختر Ctrl أو Alt أو Meta واضغط على مفتاح، أو استخدم مفتاح وظيفة.",
     "title": "إظهار Argus أو إخفاؤه",
     "help": "اضغط تركيبة مفاتيح ثم حرّرها لحفظها. Esc يلغي؛ وBackspace يوقف الاختصار.",
     "recording": "اضغط تركيبة مفاتيح جديدة…",

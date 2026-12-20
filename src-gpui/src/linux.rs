@@ -7,6 +7,7 @@ mod assets;
 mod catalog;
 mod components;
 mod desktop;
+mod launch_key;
 mod inventory;
 #[allow(dead_code)]
 #[path = "frontend/motion.rs"]
