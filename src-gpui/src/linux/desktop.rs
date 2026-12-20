@@ -505,20 +505,8 @@ impl Desktop {
 
 impl Render for Desktop {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let signature = (
-            self.page as usize,
-            match self.page {
-                Page::Performance => self.device as usize * 2 + self.device_details as usize,
-                Page::Processes => self.view as usize,
-                Page::History => {
-                    self.timeline.metric as usize * 2 + self.timeline.watch_page as usize
-                }
-                _ => 0,
-            },
-        );
         let enabled = self.prefs.motion && !cx.reduce_motion();
         super::animation::configure(enabled, cx);
-        let slide = self.movement.page_offset(signature, enabled, window);
         let body = match self.page {
             Page::Performance => self.performance_page(cx).into_any_element(),
             Page::Services | Page::Startup | Page::Network => {
@@ -624,7 +612,7 @@ impl Render for Desktop {
                             .min_w_0()
                             .h_full()
                             .overflow_hidden()
-                            .child(super::shift::shifted(body, point(px(slide), px(0.)), 1.)),
+                            .child(body),
                     ),
             )
             .when_some(self.notice.clone(), |d, msg| {

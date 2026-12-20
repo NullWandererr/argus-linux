@@ -1,4 +1,4 @@
-//! Only a change of destination restarts an entrance.
+//! Local feedback for navigation markers and interactive controls.
 use gpui_kit::{
     base::motion::{Transition, TransitionId, transition},
     *,
@@ -9,26 +9,6 @@ use std::time::{Duration, Instant};
 pub(super) struct Movement {
     pub nav: Marker,
     pub device: Marker,
-    page: Option<(usize, usize)>,
-    entrance: Option<(Instant, f32)>,
-}
-impl Movement {
-    pub fn page_offset(&mut self, next: (usize, usize), enabled: bool, window: &Window) -> f32 {
-        if let Some(old) = self.page.replace(next)
-            && old != next
-        {
-            self.entrance = Some((Instant::now(), if next > old { 18. } else { -18. }));
-        }
-        if enabled && let Some((start, distance)) = self.entrance {
-            let t = start.elapsed().as_secs_f32() / 0.20;
-            if t < 1. {
-                window.request_animation_frame();
-                return distance * (1. - t).powi(3);
-            }
-        }
-        self.entrance = None;
-        0.
-    }
 }
 
 pub(super) fn value(

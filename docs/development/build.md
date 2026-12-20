@@ -48,7 +48,7 @@ tools/linux-probe/run.sh target/quick/argus motion-off
 tools/linux-probe/run.sh target/quick/argus benchmark
 ```
 
-`controls` 检查启动项、主题、监视窗口及托盘注册；`devices` 检查处理器、网络与显卡页面的切换。`benchmark` 输出标签页响应时间、滚动和图表的可见变化次数及进程占用单核 CPU 的百分比。比较两个版本时，应使用同一台机器、相同的依赖和窗口尺寸，分开运行。Xvfb 的结果仅代表该测试环境。
+`controls` 检查启动项、主题、监视窗口及托盘注册；`devices` 切换全部五种资源，并检查切换期间面板边缘保持原位。切换页面时内容直接在原位显示，选中标记和图表仍按设置播放动画。`benchmark` 输出标签页响应时间、滚动和图表的可见变化次数及进程占用单核 CPU 的百分比。比较两个版本时，应使用同一台机器、相同的依赖和窗口尺寸，分开运行。Xvfb 的结果仅代表该测试环境。
 
 ## 构建脚本
 

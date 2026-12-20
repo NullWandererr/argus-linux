@@ -143,6 +143,8 @@ def check_motion(probe, enabled):
     while time.monotonic() < deadline:
         frames.add(probe.grab(HEADING))
         time.sleep(0.004)
+    if len(frames) > 2:
+        raise RuntimeError("The page heading shifted during navigation")
     time.sleep(3)
     result = probe.observe(CHART, 3)
     changes = result["changes"]
@@ -154,20 +156,32 @@ def check_motion(probe, enabled):
 def check_devices(probe):
     probe.screenshot("processes")
     probe.page(2)
-    cpu = probe.grab(HEADING)
-    probe.click(112, 343)
-    time.sleep(1)
-    network = probe.grab(HEADING)
-    probe.screenshot("network")
-    probe.click(113, 419)
-    time.sleep(1)
-    gpu = probe.grab(HEADING)
-    probe.screenshot("gpu")
-    probe.click(112, 343)
-    time.sleep(1)
-    if len({cpu, network, gpu}) != 3 or probe.grab(HEADING) != network:
-        raise RuntimeError("Performance device selection did not round-trip")
-    return {"device_selection": ["cpu", "network", "gpu", "network"]}
+    headings = {"cpu": probe.grab(HEADING)}
+    selections = ["cpu"]
+    # This strip crosses the panel's left border, away from charts and hover effects.
+    border = (271, 200, 15, 40)
+    stationary = probe.grab(border)
+    for device, y in [("memory", 188), ("disk", 265), ("network", 343), ("gpu", 419), ("cpu", 110)]:
+        probe.window.warp_pointer(112, y)
+        probe.display.sync()
+        xtest.fake_input(probe.display, X.ButtonPress, 1)
+        xtest.fake_input(probe.display, X.ButtonRelease, 1)
+        probe.display.sync()
+        deadline = time.monotonic() + 0.3
+        while time.monotonic() < deadline:
+            if probe.grab(border) != stationary:
+                raise RuntimeError(f"The performance panel moved while selecting {device}")
+            time.sleep(0.004)
+        heading = probe.grab(HEADING)
+        if device in headings and heading != headings[device]:
+            raise RuntimeError(f"Device selection did not return to {device}")
+        headings[device] = heading
+        selections.append(device)
+        if device in {"network", "gpu"}:
+            probe.screenshot(device)
+    if len(set(headings.values())) != 5:
+        raise RuntimeError("Expected five distinct performance headings")
+    return {"device_selection": selections}
 
 
 def check_controls(probe, prefs):
