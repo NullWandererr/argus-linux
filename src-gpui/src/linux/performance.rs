@@ -6,14 +6,15 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
-use argus_core::{Snapshot, i18n::text, tr};
+use argus_core::{Snapshot, hardware::GpuStats, i18n::text, tr};
 use gpui_kit::{
     component::plot::{Curve, Grid, shape::Area},
+    gpui::{Background, linear_color_stop, linear_gradient},
     prelude::FluentBuilder as _,
     *,
 };
 
-use super::desktop::{Desktop, amount, duration, panel, rate};
+use super::desktop::{Desktop, amount, duration, icon, panel, rate};
 use crate::{chrome::dimension, product_theme::token};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -86,13 +87,7 @@ impl Meter {
                     .map(|nic| nic.rx + nic.tx)
                     .sum::<u64>() as f64
             }),
-            Self::Gpu => snapshot
-                .hardware
-                .gpus
-                .iter()
-                .filter(|gpu| gpu.util_source != argus_core::hardware::GpuUtilSource::Unavailable)
-                .map(|gpu| gpu.util as f64)
-                .reduce(f64::max),
+            Self::Gpu => busiest_gpu(snapshot).map(|g| g.util as f64),
         }
     }
 
@@ -145,11 +140,135 @@ impl Meter {
     }
 }
 
+fn busiest_gpu(snapshot: &Snapshot) -> Option<&GpuStats> {
+    snapshot
+        .hardware
+        .gpus
+        .iter()
+        .filter(|gpu| gpu.util_source != argus_core::hardware::GpuUtilSource::Unavailable)
+        .max_by(|a, b| a.util.total_cmp(&b.util))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Device {
+    pub meter: Meter,
+    gpu_index: usize,
+}
+
+impl Device {
+    fn all(snapshot: &Snapshot) -> impl Iterator<Item = Self> {
+        let count = snapshot.hardware.gpus.len().max(1);
+        Meter::ALL.into_iter().flat_map(move |meter| {
+            (0..if meter == Meter::Gpu { count } else { 1 })
+                .map(move |gpu_index| Self { meter, gpu_index })
+        })
+    }
+
+    pub(super) fn gpu(self, s: &Snapshot) -> Option<&GpuStats> {
+        if self.meter == Meter::Gpu {
+            s.hardware.gpus.get(self.gpu_index)
+        } else {
+            None
+        }
+    }
+
+    fn slot(self) -> usize {
+        self.meter as usize + self.gpu_index
+    }
+
+    fn label(self, s: &Snapshot) -> String {
+        if self.meter == Meter::Gpu && s.hardware.gpus.len() > 1 {
+            format!("{} {}", self.meter.label(), self.gpu_index)
+        } else {
+            self.meter.label()
+        }
+    }
+
+    fn context(self, s: &Snapshot) -> String {
+        self.gpu(s)
+            .map_or_else(|| self.meter.context(s), |gpu| gpu.info.name.clone())
+    }
+
+    fn reading(self, s: &Snapshot) -> String {
+        if let Some(gpu) = self.gpu(s) {
+            gpu_level(gpu).map_or_else(|| "—".into(), |v| format!("{v:.1} %"))
+        } else {
+            self.meter.reading(s)
+        }
+    }
+}
+
+fn gpu_level(gpu: &GpuStats) -> Option<f64> {
+    (gpu.util_source != argus_core::hardware::GpuUtilSource::Unavailable).then_some(gpu.util as f64)
+}
+
+fn band_reading(device: Device, s: &Snapshot) -> (String, String, String) {
+    let meter = device.meter;
+    let hw = &s.hardware;
+    let detail = match meter {
+        Meter::Cpu => {
+            let temp = hw
+                .cpu_sensors
+                .as_ref()
+                .and_then(|v| v.package_celsius.or(v.control_celsius));
+            [
+                hw.cpu_mhz.map(|v| format!("{:.2} GHz", v as f32 / 1000.)),
+                temp.map(|v| format!("{v:.0} °C")),
+                hw.power.package.map(|v| format!("{v:.0} W")),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("  ")
+        }
+        Meter::Memory if s.system.mem_total > 0 => {
+            let gib = 1024_f64.powi(3);
+            return (
+                format!("{:.1}", s.system.mem_used as f64 / gib),
+                format!("/ {:.1} GiB", s.system.mem_total as f64 / gib),
+                format!(
+                    "{:.0} %",
+                    100. * s.system.mem_used as f64 / s.system.mem_total as f64
+                ),
+            );
+        }
+        Meter::Disk => hw
+            .disks
+            .iter()
+            .filter_map(|d| d.active)
+            .reduce(f32::max)
+            .map(|v| tr!("processes.vitals.diskActive", value = v.round() as u64))
+            .unwrap_or_default(),
+        Meter::Network if !hw.nics.is_empty() => tr!(
+            "processes.vitals.netRates",
+            received = rate(hw.nics.iter().map(|n| n.rx).sum()),
+            sent = rate(hw.nics.iter().map(|n| n.tx).sum())
+        ),
+        Meter::Gpu => device
+            .gpu(s)
+            .map(|g| {
+                [
+                    g.temperature.map(|v| format!("{v:.0} °C")),
+                    g.board_power.map(|v| format!("{v:.0} W")),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join("  ")
+            })
+            .unwrap_or_default(),
+        _ => String::new(),
+    };
+    let reading = device.reading(s);
+    let (figure, unit) = reading.split_once(' ').unwrap_or((&reading, ""));
+    (figure.to_owned(), unit.to_owned(), detail)
+}
+
 fn list_names<'a>(names: impl Iterator<Item = &'a str>) -> String {
     names.collect::<Vec<_>>().join(", ")
 }
 
-type Frame = (i64, [Option<f64>; 5]);
+type Frame = (i64, [Option<f64>; 5], Vec<(String, Option<f64>)>);
 
 pub(super) struct Meters {
     frames: VecDeque<Frame>,
@@ -195,24 +314,37 @@ impl Meters {
         self.frames.push_back((
             snapshot.timestamp,
             Meter::ALL.map(|meter| meter.level(snapshot)),
+            snapshot
+                .hardware
+                .gpus
+                .iter()
+                .map(|g| (g.info.id.clone(), gpu_level(g)))
+                .collect(),
         ));
     }
 
     pub fn count(&self, meter: Meter) -> usize {
         self.frames
             .iter()
-            .filter(|(_, levels)| levels[meter as usize].is_some())
+            .filter(|(_, levels, _)| levels[meter as usize].is_some())
             .count()
     }
 
-    fn series(&self, meter: Meter) -> Vec<(f32, Option<f64>)> {
-        let latest = self.frames.back().map_or(0, |(time, _)| *time);
+    fn series(&self, device: Device, snapshot: &Snapshot) -> Vec<(f32, Option<f64>)> {
+        let latest = self.frames.back().map_or(0, |frame| frame.0);
+        let gpu = device.gpu(snapshot);
         self.frames
             .iter()
-            .map(|(time, levels)| {
+            .map(|(time, levels, gpus)| {
                 (
                     1. - (latest - time) as f32 / 60_000.,
-                    levels[meter as usize],
+                    match gpu {
+                        Some(gpu) => gpus
+                            .iter()
+                            .find(|(id, _)| id == &gpu.info.id)
+                            .and_then(|(_, level)| *level),
+                        None => levels[device.meter as usize],
+                    },
                 )
             })
             .collect()
@@ -234,13 +366,29 @@ fn axis(meter: Meter, series: &[(f32, Option<f64>)], snapshot: &Snapshot) -> (f6
     (max as f64, rate(max))
 }
 
+// Keep the fade anchored to the card even when only part of its history is present.
+fn band_gradient(color: Hsla, left: f32, right: f32) -> Background {
+    const START: f32 = 0.22;
+    const END: f32 = 0.66;
+    let opacity = |x: f32| ((x - START) / (END - START)).clamp(0., 1.);
+    if right <= left || opacity(left) == opacity(right) {
+        return color.opacity(opacity(right)).into();
+    }
+    let position = |x: f32| ((x - left) / (right - left)).clamp(0., 1.);
+    linear_gradient(
+        90.,
+        linear_color_stop(color.opacity(opacity(left)), position(START)),
+        linear_color_stop(color.opacity(opacity(right)), position(END)),
+    )
+}
+
 pub(super) fn plot(
     series: Vec<(f32, Option<f64>)>,
     max: f64,
     color: Hsla,
     grid: bool,
 ) -> impl IntoElement {
-    draw_plot(series.into(), max, color, grid, 0.)
+    draw_plot(series.into(), max, color, grid, |x| x, false)
 }
 
 fn draw_plot(
@@ -248,7 +396,8 @@ fn draw_plot(
     max: f64,
     color: Hsla,
     grid: bool,
-    shift: f32,
+    project_x: impl Fn(f32) -> f32 + Copy + 'static,
+    band: bool,
 ) -> impl IntoElement {
     canvas(
         |_, _, _| {},
@@ -267,16 +416,27 @@ fn draw_plot(
                     if segment.is_empty() {
                         continue;
                     }
+                    let paint = |color: Hsla| {
+                        if band {
+                            band_gradient(
+                                color,
+                                project_x(segment[0].0),
+                                project_x(segment[segment.len() - 1].0),
+                            )
+                        } else {
+                            color.into()
+                        }
+                    };
                     Area::new()
                         .curve(Curve::Linear)
                         .data(segment.iter().copied())
-                        .x(move |&(x, value)| value.map(|_| (x + shift) * width))
+                        .x(move |&(x, value)| value.map(|_| project_x(x) * width))
                         .y0(height)
                         .y1(move |&(_, value)| {
                             value.map(|value| (1. - (value / max).clamp(0., 1.) as f32) * height)
                         })
-                        .fill(Hsla { a: 0.15, ..color })
-                        .stroke(color)
+                        .fill(paint(color.opacity(0.13)))
+                        .stroke(paint(color))
                         .paint(&bounds, window);
                 }
             });
@@ -287,21 +447,22 @@ fn draw_plot(
 
 #[derive(Default)]
 pub(super) struct LivePlot {
-    input: Option<(u64, Meter, bool, bool, bool)>,
+    input: Option<(u64, Device, bool, bool, bool, bool)>,
     series: Rc<[(f32, Option<f64>)]>,
     max: f64,
     latest: i64,
+    first: i64,
     clock: Option<Rc<RefCell<Clock>>>,
     grid: bool,
     timer_pending: bool,
 }
 impl Render for LivePlot {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (_, meter, dark, moving, paused) = self.input.expect("configured plot");
+        let (_, device, dark, moving, paused, band) = self.input.expect("configured plot");
         let clock = self.clock.as_ref().unwrap().borrow();
-        let shift = if moving {
+        let end = if moving {
             if !paused && clock.moving() && self.series.len() >= 2 {
-                if self.grid {
+                if self.grid || band {
                     window.request_animation_frame();
                 } else if !self.timer_pending {
                     // In the device rail, 125 ms advances the curve by less than a fifth of a pixel.
@@ -316,39 +477,55 @@ impl Render for LivePlot {
                     .detach();
                 }
             }
-            ((self.latest as f64 - clock.end(Instant::now())) / 60000.) as f32
+            clock.end(Instant::now())
         } else {
-            0.
+            self.latest as f64
         };
+        // Expand the initial time axis continuously between samples.
+        let span_ms = if band {
+            (end - self.first as f64).clamp(5_000., 60_000.)
+        } else {
+            60_000.
+        };
+        let scale = (60_000. / span_ms) as f32;
+        let shift = ((self.latest as f64 - end) / span_ms) as f32;
         draw_plot(
             self.series.clone(),
             self.max,
-            meter.color(dark),
+            device.meter.color(dark),
             self.grid,
-            shift,
+            move |x| 1. + (x - 1.) * scale + shift,
+            band,
         )
     }
 }
 impl Desktop {
     fn live_plot(
         &self,
-        meter: Meter,
+        device: Device,
         series: Vec<(f32, Option<f64>)>,
         max: f64,
         grid: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let view = &self.plots[if grid { 5 } else { meter as usize }];
+        let view = &self.plots[if grid { 0 } else { 1 + device.slot() }];
+        let band = self.page == argus_view_logic::page::Page::Processes;
         let key = (
             self.snapshot.seq,
-            meter,
+            device,
             self.dark,
             self.prefs.chart_motion && !cx.reduce_motion(),
             self.paused,
+            band,
         );
         if view.read(cx).input != Some(key) {
             view.update(cx, |plot, cx| {
                 plot.input = Some(key);
+                plot.first = self
+                    .meters
+                    .frames
+                    .front()
+                    .map_or(self.snapshot.timestamp, |f| f.0);
                 plot.series = series.into();
                 plot.max = max;
                 plot.latest = self.snapshot.timestamp;
@@ -359,73 +536,122 @@ impl Desktop {
         }
         view.clone().cached(StyleRefinement::default().size_full())
     }
-    pub fn vitals(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn vitals(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let dark = self.dark;
+        let compact = window.viewport_size().width < px(900.);
+        let side_chart = window.viewport_size().width >= px(1200.);
         panel(dark)
             .flex_row()
-            .h(dimension("vitalsHeight"))
+            .min_h(px(100.))
             .flex_shrink_0()
             .overflow_hidden()
-            .children(Meter::ALL.map(|meter| {
-                let series = self.meters.series(meter);
+            .children(Device::all(&self.snapshot).map(|device| {
+                let meter = device.meter;
+                let series = self.meters.series(device, &self.snapshot);
                 let (max, bound) = axis(meter, &series, &self.snapshot);
                 let color = meter.color(dark);
-                let reading = meter.reading(&self.snapshot);
-                let context = meter.context(&self.snapshot);
+                let (figure, unit, context) = band_reading(device, &self.snapshot);
+                let tip = [device.context(&self.snapshot), context.clone()]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · ");
                 div()
-                    .id(("vitals-meter", meter as usize))
+                    .id(("vitals-meter", device.slot()))
                     .relative()
                     .flex_1()
                     .min_w_0()
                     .border_color(token("stroke", dark))
-                    .when(meter != Meter::Gpu, |d| d.border_r_1())
-                    .p_3()
+                    .when(
+                        meter != Meter::Gpu
+                            || device.gpu_index + 1 < self.snapshot.hardware.gpus.len(),
+                        |d| d.border_r_1(),
+                    )
+                    .overflow_hidden()
+                    .px_2()
+                    .py_2()
                     .cursor_pointer()
+                    .when(!tip.is_empty(), |d| {
+                        d.tooltip(move |w, cx| {
+                            gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
+                        })
+                    })
                     .hover(|d| d.bg(token("hover", dark)))
                     .child(
                         div()
                             .absolute()
                             .left_0()
                             .right_0()
-                            .bottom_0()
-                            .h(px(77.))
-                            .child(self.live_plot(meter, series, max, false, cx)),
+                            .bottom(px(3.))
+                            .h(px(if side_chart { 61. } else { 28. }))
+                            .child(self.live_plot(device, series, max, false, cx)),
                     )
                     .child(
                         div()
                             .relative()
                             .flex()
                             .flex_col()
-                            .gap_1()
+                            .gap(px(2.))
+                            .when(!side_chart, |d| d.pb(px(29.)))
                             .child(
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap_2()
+                                    .gap_1()
                                     .text_color(token("ink-2", dark))
-                                    .child(div().size(px(5.)).rounded_full().bg(color))
-                                    .child(meter.label())
-                                    .child(div().flex_1())
-                                    .child(div().text_xs().child(bound)),
+                                    .child(
+                                        icon(
+                                            match meter {
+                                                Meter::Cpu => "CpuIcon",
+                                                Meter::Memory => "MemoryIcon",
+                                                Meter::Disk => "DiskIcon",
+                                                Meter::Network => "NetworkIcon",
+                                                Meter::Gpu => "GpuIcon",
+                                            },
+                                            dark,
+                                        )
+                                        .size(px(14.))
+                                        .flex_shrink_0()
+                                        .text_color(color),
+                                    )
+                                    .child(device.label(&self.snapshot))
+                                    .child(div().flex_1().h(px(1.)).bg(band_gradient(
+                                        color.opacity(0.45),
+                                        0.,
+                                        1.,
+                                    )))
+                                    .child(div().text_xs().flex_shrink_0().child(bound)),
                             )
                             .child(
                                 div()
-                                    .text_size(dimension("figureSize"))
-                                    .truncate()
-                                    .child(reading),
+                                    .flex()
+                                    .items_baseline()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .text_size(px(if compact { 20. } else { 28. }))
+                                            .line_height(px(if compact { 25. } else { 32. }))
+                                            .child(figure),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(token("ink-2", dark))
+                                            .child(unit),
+                                    ),
                             )
                             .when(!context.is_empty(), |d| {
                                 d.child(
                                     div()
                                         .text_xs()
                                         .text_color(token("ink-2", dark))
-                                        .truncate()
+                                        .when(side_chart, |d| d.max_w(relative(0.46)))
                                         .child(context),
                                 )
                             }),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.show_device(meter);
+                        this.show_device(device);
                         cx.notify();
                     }))
             }))
@@ -433,21 +659,35 @@ impl Desktop {
 
     pub fn performance_page(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let dark = self.dark;
-        let meter = self.device;
+        let device = Device {
+            meter: self.device,
+            gpu_index: self
+                .snapshot
+                .hardware
+                .gpus
+                .iter()
+                .position(|g| Some(&g.info.id) == self.selected_gpu.as_ref())
+                .unwrap_or(0),
+        };
+        let meter = device.meter;
         let sidebar = div()
+            .id("performance-sidebar")
+            .min_h_0()
+            .overflow_y_scroll()
             .w(dimension("deviceRailWidth"))
             .flex_shrink_0()
             .flex()
             .flex_col()
             .gap_2()
-            .children(Meter::ALL.map(|entry| {
-                let color = entry.color(dark);
-                let series = self.meters.series(entry);
-                let (max, _) = axis(entry, &series, &self.snapshot);
+            .children(Device::all(&self.snapshot).map(|entry| {
+                let color = entry.meter.color(dark);
+                let series = self.meters.series(entry, &self.snapshot);
+                let (max, _) = axis(entry.meter, &series, &self.snapshot);
                 div()
-                    .id(("performance-device", entry as usize))
+                    .id(("performance-device", entry.slot()))
                     .relative()
                     .h(px(69.))
+                    .flex_shrink_0()
                     .px_3()
                     .gap_2()
                     .rounded_md()
@@ -455,16 +695,16 @@ impl Desktop {
                     .items_center()
                     .cursor_pointer()
                     .border_1()
-                    .border_color(if meter == entry {
+                    .border_color(if device == entry {
                         token("stroke", dark)
                     } else {
                         transparent_black()
                     })
-                    .when(meter == entry, |d| {
+                    .when(device == entry, |d| {
                         d.bg(token("layer", dark)).child(
                             div().absolute().left_0().h_4().w(px(3.)).child(
                                 self.movement.device.indicator(
-                                    entry as usize,
+                                    entry.slot(),
                                     token("accent", dark),
                                     self.prefs.motion,
                                 ),
@@ -479,7 +719,7 @@ impl Desktop {
                             .flex()
                             .flex_col()
                             .gap_1()
-                            .child(entry.label())
+                            .child(entry.label(&self.snapshot))
                             .child(
                                 div()
                                     .truncate()
@@ -509,7 +749,7 @@ impl Desktop {
                         cx.notify();
                     }))
             }));
-        let series = self.meters.series(meter);
+        let series = self.meters.series(device, &self.snapshot);
         let (max, bound) = axis(meter, &series, &self.snapshot);
         let color = meter.color(dark);
         let main = panel(dark)
@@ -529,7 +769,7 @@ impl Desktop {
                         div()
                             .text_size(dimension("pageTitleSize"))
                             .font_weight(FontWeight::MEDIUM)
-                            .child(meter.label()),
+                            .child(device.label(&self.snapshot)),
                     )
                     .child(
                         div()
@@ -563,7 +803,7 @@ impl Desktop {
                         div()
                             .truncate()
                             .text_color(token("ink-2", dark))
-                            .child(meter.context(&self.snapshot)),
+                            .child(device.context(&self.snapshot)),
                     ),
             )
             .when(!self.device_details, |d| {
@@ -587,7 +827,7 @@ impl Desktop {
                         .rounded_md()
                         .border_1()
                         .border_color(Hsla { a: 0.5, ..color })
-                        .child(self.live_plot(meter, series, max, true, cx)),
+                        .child(self.live_plot(device, series, max, true, cx)),
                 )
                 .child(
                     div()
@@ -599,11 +839,12 @@ impl Desktop {
                         .child("0"),
                 )
             })
-            .child(self.device_readings(meter));
+            .child(self.device_readings(device));
         div().size_full().flex().gap_4().child(sidebar).child(main)
     }
 
-    fn device_readings(&self, meter: Meter) -> impl IntoElement {
+    fn device_readings(&self, device: Device) -> impl IntoElement {
+        let meter = device.meter;
         let s = &self.snapshot.system;
         let usage = || {
             (
@@ -675,11 +916,9 @@ impl Desktop {
                     )
                 })
                 .collect(),
-            Meter::Gpu => self
-                .snapshot
-                .hardware
-                .gpus
-                .iter()
+            Meter::Gpu => device
+                .gpu(&self.snapshot)
+                .into_iter()
                 .flat_map(|gpu| {
                     let mut values = vec![(
                         gpu.info.name.clone(),

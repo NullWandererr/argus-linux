@@ -3,6 +3,7 @@
   "end": {
     "title": "{name} beenden?",
     "body": "PID {pid}. Nicht gespeicherte Daten gehen verloren.",
+    "requested": "Beenden von {name} (PID {pid}) angefordert.",
     "done": "{name} wurde beendet.",
     "failed": "{name} konnte nicht beendet werden. {error}",
     "error": {
@@ -22,6 +23,7 @@
     "partial": "{error} (nicht beendet: {count})"
   },
   "endTree": {
+    "signalReport": "SIGTERM gesendet: {count}. Nicht gesendet: {failed}.",
     "title": "Prozessstruktur von {name} beenden?",
     "body": {
       "one": "Der Prozess mit PID {pid} und sein untergeordneter Prozess werden beendet. Nicht gespeicherte Daten gehen verloren.",

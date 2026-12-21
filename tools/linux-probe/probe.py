@@ -184,6 +184,40 @@ def check_devices(probe):
     return {"device_selection": selections}
 
 
+def check_section_links(probe):
+    heading_box = (255, 98, 380, 35)
+    for page, count in [(7, 5), (8, 6)]:
+        probe.page(page)
+
+        def marker(row):
+            return probe.grab((32, 148 + row * 40, 1, 1))
+
+        selected = marker(0)
+        if marker(1) == selected:
+            raise RuntimeError("Could not distinguish the selected section")
+        headings = {0: probe.grab(heading_box)}
+        for row in [*reversed(range(count)), *range(1, count)]:
+            before = probe.grab(heading_box)
+            probe.click(96, 148 + row * 40)
+            wait_for(lambda: marker(row) == selected and probe.grab(heading_box) != before,
+                     f"section {row} of page {page}")
+            heading = probe.grab(heading_box)
+            if headings.setdefault(row, heading) != heading:
+                raise RuntimeError("Revisiting a section showed a different heading")
+        if len(set(headings.values())) != count:
+            raise RuntimeError("Two section links showed the same heading")
+        command("xdotool", "mousemove", "--window", probe.wid, "650", "400",
+                "click", "--repeat", "50", "--delay", "12", "4")
+        wait_for(lambda: marker(0) == selected and probe.grab(heading_box) == headings[0],
+                 "first section after scrolling back up")
+
+    probe.key("ctrl+f")
+    command("xdotool", "type", "anima")
+    wait_for(lambda: marker(0) == selected and probe.grab(heading_box) == headings[count - 1],
+             "filtered settings section")
+    return {"component_sections": 5, "settings_sections": 6, "search": True}
+
+
 def check_controls(probe, prefs):
     subprocess.run([probe.binary], check=True, timeout=8)
     windows = command("xdotool", "search", "--onlyvisible", "--name", "^Argus$").splitlines()
@@ -226,7 +260,7 @@ def check_controls(probe, prefs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
-    parser.add_argument("mode", choices=["benchmark", "motion-on", "motion-off", "devices", "controls"])
+    parser.add_argument("mode", choices=["benchmark", "motion-on", "motion-off", "devices", "controls", "sections"])
     parser.add_argument("--output", type=Path, help="directory for device screenshots")
     args = parser.parse_args()
     if not os.environ.get("ARGUS_PROBE_SESSION"):
@@ -252,6 +286,8 @@ def main():
             result = check_devices(probe)
         elif args.mode == "controls":
             result = check_controls(probe, prefs)
+        elif args.mode == "sections":
+            result = check_section_links(probe)
         else:
             result = check_motion(probe, enabled)
         if probe.app.poll() is not None:

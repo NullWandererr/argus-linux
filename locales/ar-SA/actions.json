@@ -3,6 +3,7 @@
   "end": {
     "title": "هل تريد إنهاء {name}؟",
     "body": "PID {pid}. ستُفقد البيانات غير المحفوظة.",
+    "requested": "أُرسل طلب إنهاء {name} (PID {pid}).",
     "done": "تم إنهاء {name}.",
     "failed": "تعذّر إنهاء {name}. {error}",
     "error": {
@@ -30,6 +31,7 @@
     "partial": "{error} (لم يُنهَ: {count})"
   },
   "endTree": {
+    "signalReport": "أُرسلت إشارة SIGTERM إلى {count}، وتعذّر إرسالها إلى {failed}.",
     "title": "هل تريد إنهاء شجرة العمليات الخاصة بـ {name}؟",
     "body": {
       "zero": "سيُنهى PID {pid}. ستُفقد البيانات غير المحفوظة.",

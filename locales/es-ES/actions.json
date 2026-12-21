@@ -3,6 +3,7 @@
   "end": {
     "title": "¿Finalizar {name}?",
     "body": "PID {pid}. Los datos no guardados se perderán.",
+    "requested": "Se ha solicitado el cierre de {name} (PID {pid}).",
     "done": "{name} ha finalizado.",
     "failed": "No se pudo finalizar {name}. {error}",
     "error": {
@@ -24,6 +25,7 @@
     "partial": "{error} (sin finalizar: {count})"
   },
   "endTree": {
+    "signalReport": "SIGTERM enviado: {count}. Sin enviar: {failed}.",
     "title": "¿Finalizar el árbol de procesos de {name}?",
     "body": {
       "one": "Se finalizarán el proceso con PID {pid} y su proceso secundario. Se perderán los datos sin guardar.",

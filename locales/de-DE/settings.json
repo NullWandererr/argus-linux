@@ -575,6 +575,7 @@
   },
   "about": {
     "tagline": "Ein schneller, moderner und informativer Task-Manager für Windows.",
+    "linuxCredits": "{port} betreut die Linux-Portierung des Task-Managers Argus, den {upstream} zusammen mit anderen Mitwirkenden entwickelt hat.",
     "admin": "Wird als Administrator ausgeführt.",
     "service": "Wird als Standardbenutzer ausgeführt. Der privilegierte Dienst ist verbunden und führt Aktionen aus, die Administratorrechte erfordern.",
     "standard": "Wird als Standardbenutzer ausgeführt. Informationen und Aktionen für einige Systemprozesse sind begrenzt.",

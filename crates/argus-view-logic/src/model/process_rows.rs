@@ -34,23 +34,29 @@ pub fn summarize_services(names: &[String]) -> String {
 pub fn process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Vec<Row> {
     let keys = (options.mode == ProcessView::Apps)
         .then(|| AppKeys::of_shown(&snapshot.processes, |p| super::shown_process(&options, p)));
+    rows_with_keys(snapshot, options, keys.as_ref())
+}
+
+#[cfg(target_os = "linux")]
+pub fn linux_process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Vec<Row> {
+    let keys = (options.mode == ProcessView::Apps).then(|| AppKeys::linux(&snapshot.processes));
+    rows_with_keys(snapshot, options, keys.as_ref())
+}
+
+fn rows_with_keys(
+    snapshot: &Arc<Snapshot>,
+    options: ProcessOptions<'_>,
+    keys: Option<&AppKeys>,
+) -> Vec<Row> {
     // The widths measured with every row open leave the windows out: a
     // long title would widen the Name column for every row.
     let windows =
         (options.mode == ProcessView::Apps && !options.open).then(|| Windows::of(snapshot));
     let mut rows = match options.users {
-        Some(users) => user_rows(snapshot, users, &options, keys.as_ref(), windows.as_ref()),
+        Some(users) => user_rows(snapshot, users, &options, keys, windows.as_ref()),
         None => {
             let indices: Vec<u32> = (0..snapshot.processes.len() as u32).collect();
-            group_rows(
-                snapshot,
-                &indices,
-                &options,
-                keys.as_ref(),
-                windows.as_ref(),
-                None,
-            )
-            .rows
+            group_rows(snapshot, &indices, &options, keys, windows.as_ref(), None).rows
         }
     };
     // A service host's description says nothing; the services it runs do. App
@@ -1241,6 +1247,61 @@ mod tests {
                 open: false,
             },
         )
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_apps_group_identified_launchers_and_count_matching_members() {
+        let app = |pid, birth, name| {
+            let mut row = process(pid, 11, birth, name, 0.);
+            row["appId"] = json!("org.example.Editor");
+            row
+        };
+        let snapshot = snapshot(&[
+            process(1, 0, 1, "systemd", 0.),
+            process(11, 1, 2, "bash", 0.),
+            process(12, 11, 3, "python", 0.),
+            process(13, 11, 4, "python", 0.),
+            app(14, 5, "editor"),
+            app(15, 6, "helper"),
+        ]);
+        let none = HashSet::new();
+        let hosted = HashMap::new();
+        let rows = |query| {
+            super::linux_process_rows(
+                &snapshot,
+                ProcessOptions {
+                    mode: ProcessView::Apps,
+                    query,
+                    sort: ProcessColumn::Name,
+                    descending: false,
+                    expanded: &none,
+                    tree_expanded: &none,
+                    sections: &none,
+                    hosted: &hosted,
+                    visibility: None,
+                    featured: None,
+                    users: None,
+                    user_folds: &none,
+                    open: false,
+                },
+            )
+        };
+        let groups = rows("");
+        for pid in [1, 11, 12, 13] {
+            assert!(
+                groups
+                    .iter()
+                    .any(|r| r.pid() == Some(pid) && r.member_count() == 1)
+            );
+        }
+        let filtered = rows("helper");
+        let app = filtered.iter().find(|r| r.key == "g:desktop:org.example.Editor").unwrap();
+        assert_eq!(app.member_count(), 2);
+        assert_eq!(
+            app.visible_members().map(|p| p.pid).collect::<Vec<_>>(),
+            vec![15]
+        );
     }
 
     #[test]

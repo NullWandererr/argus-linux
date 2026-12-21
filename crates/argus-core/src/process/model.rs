@@ -20,6 +20,10 @@ fn clone_arc_opt<T: ?Sized>(dst: &mut Option<Arc<T>>, src: &Option<Arc<T>>) {
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProcessRow {
+    /// Local Linux signal eligibility. Recompute it on the machine taking the snapshot.
+    #[cfg(target_os = "linux")]
+    #[serde(skip)]
+    pub end_task_access: crate::procfs::EndTaskAccess,
     /// This row's liveness was selected by the independent roster.
     pub listed_by_roster: bool,
     /// An identity-only row discovered before its first counter snapshot.
@@ -152,6 +156,8 @@ impl ProcessRow {
 impl Clone for ProcessRow {
     fn clone(&self) -> Self {
         Self {
+            #[cfg(target_os = "linux")]
+            end_task_access: self.end_task_access,
             listed_by_roster: self.listed_by_roster,
             counters_pending: self.counters_pending,
             sequence_number: self.sequence_number,
@@ -217,6 +223,8 @@ impl Clone for ProcessRow {
     #[deny(unused_variables)]
     fn clone_from(&mut self, source: &Self) {
         let Self {
+            #[cfg(target_os = "linux")]
+            end_task_access,
             listed_by_roster,
             counters_pending,
             sequence_number,
@@ -278,6 +286,10 @@ impl Clone for ProcessRow {
             listed_app,
             extra,
         } = source;
+        #[cfg(target_os = "linux")]
+        {
+            self.end_task_access = *end_task_access;
+        }
         self.listed_by_roster = *listed_by_roster;
         self.counters_pending = *counters_pending;
         self.sequence_number = *sequence_number;
@@ -510,6 +522,8 @@ impl<'de> Deserialize<'de> for ProcessRow {
             })
         });
         Ok(Self {
+            #[cfg(target_os = "linux")]
+            end_task_access: Default::default(),
             listed_by_roster: w.listed_by_roster,
             counters_pending: w.counters_pending,
             sequence_number: w.sequence_number,
@@ -759,6 +773,8 @@ mod tests {
     /// field added to the struct has to be given a value here as well.
     fn filled() -> ProcessRow {
         ProcessRow {
+            #[cfg(target_os = "linux")]
+            end_task_access: crate::procfs::EndTaskAccess::Available,
             listed_by_roster: true,
             counters_pending: true,
             sequence_number: Some(7),

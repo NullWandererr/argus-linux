@@ -3,11 +3,14 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 mod devices;
+mod task_tree;
+pub use task_tree::TaskTree;
 mod nvidia;
 use crate::{ProcessBirthMs, ProcessRow, Snapshot, SystemStats};
 use devices::{DeviceCounters, Transfer};
@@ -55,6 +58,8 @@ impl CpuTime {
 
 struct ProcessStat<'a> {
     name: &'a str,
+    flags: u64,
+    state: &'a str,
     ppid: u32,
     ticks: u64,
     birth: u64,
@@ -62,20 +67,55 @@ struct ProcessStat<'a> {
     rss_pages: u64,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EndTaskAccess {
+    Available,
+    Protected,
+    Denied,
+    #[default]
+    Unavailable,
+}
+
 impl<'a> ProcessStat<'a> {
+    fn end_task_access(&self, pid: u32) -> EndTaskAccess {
+        const PF_KTHREAD: u64 = 0x0020_0000;
+        if pid <= 1 || pid == std::process::id() || self.flags & PF_KTHREAD != 0 {
+            return EndTaskAccess::Protected;
+        }
+        if matches!(self.state, "Z" | "X" | "x") {
+            return EndTaskAccess::Unavailable;
+        }
+        // Signal zero checks the caller's permission without delivering a signal.
+        if unsafe { libc::kill(pid as i32, 0) } == 0 {
+            EndTaskAccess::Available
+        } else if io::Error::last_os_error().kind() == io::ErrorKind::PermissionDenied {
+            EndTaskAccess::Denied
+        } else {
+            EndTaskAccess::Unavailable
+        }
+    }
+
+    fn instance_key(&self, pid: u32) -> String {
+        format!("{pid}:{}", self.birth)
+    }
+
     fn parse(data: &'a str) -> Option<Self> {
         // comm can contain spaces and closing parentheses.
         let (_, after_open) = data.split_once('(')?;
         let (name, rest) = after_open.rsplit_once(')')?;
         let mut fields = rest.split_whitespace();
-        let ppid = fields.nth(1)?.parse().ok()?;
-        let user: u64 = fields.nth(9)?.parse().ok()?;
+        let state = fields.next()?;
+        let ppid = fields.next()?.parse().ok()?;
+        let flags = fields.nth(4)?.parse().ok()?;
+        let user: u64 = fields.nth(4)?.parse().ok()?;
         let system: u64 = fields.next()?.parse().ok()?;
         let threads = fields.nth(4)?.parse().ok()?;
         let birth = fields.nth(1)?.parse().ok()?;
         let rss: i64 = fields.nth(1)?.parse().ok()?;
         Some(Self {
             name,
+            flags,
+            state,
             ppid,
             ticks: user.saturating_add(system),
             birth,
@@ -85,11 +125,78 @@ impl<'a> ProcessStat<'a> {
     }
 }
 
+/// Request termination of the exact process instance displayed in a Linux snapshot.
+pub fn terminate_task(pid: u32, expected_key: &str) -> io::Result<()> {
+    signal_task(&open_task(pid, expected_key)?.0)
+}
+
+fn open_task(pid: u32, expected_key: &str) -> io::Result<(OwnedFd, u32)> {
+    if pid <= 1 || pid == std::process::id() {
+        return Err(io::Error::from_raw_os_error(libc::EPERM));
+    }
+    let pid = i32::try_from(pid).map_err(|_| io::Error::from_raw_os_error(libc::EINVAL))?;
+    // Bind the signal target before checking /proc, so PID reuse cannot redirect it.
+    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0u32) };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // pidfd_open returned a new descriptor owned by this invocation.
+    let fd = unsafe { OwnedFd::from_raw_fd(fd as i32) };
+    let stat = fs::read(format!("/proc/{pid}/stat"))?;
+    let stat = String::from_utf8_lossy(&stat);
+    let task =
+        ProcessStat::parse(&stat).ok_or_else(|| io::Error::from_raw_os_error(libc::ESRCH))?;
+    if task.instance_key(pid as u32) != expected_key {
+        return Err(io::Error::from_raw_os_error(libc::ESRCH));
+    }
+    match task.end_task_access(pid as u32) {
+        EndTaskAccess::Available => {}
+        EndTaskAccess::Unavailable => return Err(io::Error::from_raw_os_error(libc::ESRCH)),
+        _ => return Err(io::Error::from_raw_os_error(libc::EPERM)),
+    }
+    Ok((fd, task.ppid))
+}
+
+fn signal_task(fd: &OwnedFd) -> io::Result<()> {
+    let result = unsafe {
+        libc::syscall(
+            libc::SYS_pidfd_send_signal,
+            fd.as_raw_fd(),
+            libc::SIGTERM,
+            std::ptr::null::<libc::siginfo_t>(),
+            0u32,
+        )
+    };
+    if result < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+// Flatpak creates per-instance systemd scopes. Other app and terminal scopes
+// do not identify their children as the same application.
+fn flatpak_scope_id(groups: &str) -> Option<String> {
+    let path = groups.lines().find_map(|line| line.strip_prefix("0::"))?;
+    path.split('/').rev().find_map(|part| {
+        let scope = part.strip_prefix("app-flatpak-")?.strip_suffix(".scope")?;
+        let (id, instance) = scope.rsplit_once('-')?;
+        let id = id.replace(r"\x2d", "-");
+        (id.contains('.')
+            && !instance.is_empty()
+            && instance.bytes().all(|c| c.is_ascii_digit())
+            && id
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-')))
+        .then(|| format!("flatpak:{id}"))
+    })
+}
+
 #[derive(Default)]
 struct PreviousProcess {
     birth: u64,
     ticks: u64,
     path: Option<Arc<str>>,
+    flatpak: Option<Arc<str>>,
     disk: Option<Transfer>,
 }
 
@@ -181,11 +288,19 @@ impl LinuxCollector {
                 .processes
                 .get(&pid)
                 .filter(|old| old.birth == row.birth);
-            let path = match old {
-                Some(old) => old.path.clone(),
-                None => fs::read_link(dir.join("exe"))
+            // execve preserves the PID and birth time but can replace the executable.
+            let link = fs::read_link(dir.join("exe")).ok();
+            let path: Option<Arc<str>> = link.as_deref().and_then(Path::to_str).map(|name| {
+                old.and_then(|p| p.path.as_ref())
+                    .filter(|path| path.as_ref() == name)
+                    .cloned()
+                    .unwrap_or_else(|| Arc::from(name))
+            });
+            let flatpak = match old {
+                Some(prev) if prev.path == path => prev.flatpak.clone(),
+                _ => fs::read_to_string(dir.join("cgroup"))
                     .ok()
-                    .map(|path| Arc::from(path.to_string_lossy().as_ref())),
+                    .and_then(|groups| flatpak_scope_id(&groups).map(Arc::from)),
             };
             let cpu = old.map_or(0., |old| {
                 percent(row.ticks.saturating_sub(old.ticks), interval)
@@ -200,11 +315,13 @@ impl LinuxCollector {
                 .and_then(|((now, before), seconds)| now.rates(before, seconds));
             processes.push(ProcessRow {
                 pid,
+                end_task_access: row.end_task_access(pid),
                 ppid: row.ppid,
                 create_time: ProcessBirthMs((boot * 1000 + self.millis(row.birth)) as i64),
-                instance_key: Some(Arc::from(format!("{pid}:{}", row.birth))),
+                instance_key: Some(Arc::from(row.instance_key(pid))),
                 name: Arc::from(row.name),
                 path: path.clone(),
+                app_id: flatpak.clone(),
                 cpu,
                 cpu_time: self.millis(row.ticks),
                 working_set: rss,
@@ -219,6 +336,7 @@ impl LinuxCollector {
                     birth: row.birth,
                     ticks: row.ticks,
                     path,
+                    flatpak,
                     disk,
                 },
             );

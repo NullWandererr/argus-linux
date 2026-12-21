@@ -31,6 +31,8 @@ use gpui_kit::{
     *,
 };
 
+const VERSION: &str = include_str!("../../packaging/linux/VERSION").trim_ascii();
+
 struct Shell(Entity<desktop::Desktop>);
 
 impl Render for Shell {
@@ -42,6 +44,10 @@ impl Render for Shell {
 }
 
 pub fn run() -> anyhow::Result<()> {
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--version") {
+        println!("Argus Linux {VERSION}");
+        return Ok(());
+    }
     let snapshot = std::env::args().any(|arg| arg == "--snapshot");
     let smoke = std::env::args().any(|arg| arg == "--smoke-test");
     let (raise, requests) = smol::channel::unbounded();

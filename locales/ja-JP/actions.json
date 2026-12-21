@@ -3,6 +3,7 @@
   "end": {
     "title": "{name} を終了しますか？",
     "body": "PID {pid}。保存されていないデータは失われます。",
+    "requested": "{name}（PID {pid}）に終了を要求しました。",
     "done": "{name} を終了しました。",
     "failed": "{name} を終了できませんでした。{error}",
     "error": {
@@ -20,6 +21,7 @@
     "partial": "{error}（未終了：{count} 件）"
   },
   "endTree": {
+    "signalReport": "SIGTERM 送信済み: {count}。未送信: {failed}。",
     "title": "{name} のプロセス ツリーを終了しますか？",
     "body": {
       "other": "PID {pid} のプロセスと、その子プロセス {count} 件を終了します。未保存のデータは失われます。"

@@ -3,6 +3,7 @@
   "end": {
     "title": "Finalizar {name}?",
     "body": "PID {pid}. Os dados não salvos serão perdidos.",
+    "requested": "Encerramento de {name} (PID {pid}) solicitado.",
     "done": "{name} finalizado.",
     "failed": "Não foi possível finalizar {name}. {error}",
     "error": {
@@ -24,6 +25,7 @@
     "partial": "{error} (não finalizados: {count})"
   },
   "endTree": {
+    "signalReport": "SIGTERM enviado: {count}. Não enviado: {failed}.",
     "title": "Finalizar a árvore de processos de {name}?",
     "body": {
       "one": "O PID {pid} e {count} processo filho serão finalizados. Os dados não salvos serão perdidos.",

@@ -3,6 +3,7 @@
   "end": {
     "title": "结束 {name}？",
     "body": "PID {pid}。未保存的数据会丢失。",
+    "requested": "已请求结束 {name}（PID {pid}）。",
     "done": "已结束 {name}。",
     "failed": "无法结束 {name}。{error}",
     "error": {
@@ -16,6 +17,7 @@
     "partial": "{error}（{count} 个未结束）"
   },
   "endTree": {
+    "signalReport": "已发送 SIGTERM：{count}。未发送：{failed}。",
     "title": "结束 {name} 的进程树？",
     "body": "将结束 PID {pid} 及其 {count} 个子进程，未保存的数据会丢失。",
     "bodyAlone": "PID {pid} 没有子进程，仅结束该进程。",

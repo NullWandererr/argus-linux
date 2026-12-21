@@ -3,6 +3,7 @@
   "end": {
     "title": "結束 {name}？",
     "body": "PID {pid}。未儲存的資料將會遺失。",
+    "requested": "已要求結束 {name}（PID {pid}）。",
     "done": "已結束 {name}。",
     "failed": "無法結束 {name}。{error}",
     "error": {
@@ -16,6 +17,7 @@
     "partial": "{error}（{count} 個未結束）"
   },
   "endTree": {
+    "signalReport": "已傳送 SIGTERM：{count}。未傳送：{failed}。",
     "title": "結束 {name} 的處理程序樹？",
     "body": "將結束 PID {pid} 及其 {count} 個子處理程序，未儲存的資料將會遺失。",
     "bodyAlone": "PID {pid} 沒有子處理程序，僅結束該處理程序。",

@@ -192,6 +192,10 @@ impl Desktop {
                 "setting-cards"
             })
             .track_scroll(&self.section_scroll)
+            .on_scroll(cx.listener(|this, _, window, cx| {
+                this.picked_section = None;
+                cx.on_next_frame(window, |_, _, cx| cx.notify());
+            }))
             .flex_1()
             .min_w_0()
             .h_full()
@@ -199,11 +203,9 @@ impl Desktop {
             .flex()
             .flex_col()
             .gap_3()
-            .pr_2()
-            .pb_4();
+            .pr_2();
         let query = self.search.read(cx).value().trim().to_lowercase();
-        let mut shown = 0;
-        let mut matched = 0;
+        let mut groups = Vec::new();
         for (index, &(key, sym)) in sections.iter().enumerate() {
             let title = text(key);
             let mut cards: Vec<(&str, &str, AnyElement)> = Vec::new();
@@ -435,10 +437,10 @@ impl Desktop {
             if cards.is_empty() {
                 continue;
             }
-            let pos = shown;
-            shown += 1;
-            matched += cards.len();
-            let active = self.section_scroll.top_item() == pos;
+            let pos = groups.len();
+            let active = self
+                .picked_section
+                .map_or_else(|| self.section_scroll.top_item() == pos, |key| key == index);
             rail = rail.child(
                 div()
                     .id(("section-link", index))
@@ -457,7 +459,8 @@ impl Desktop {
                     .child(icon(sym, dark))
                     .child(title.clone())
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.section_scroll.scroll_to_item(pos);
+                        this.picked_section = Some(index);
+                        this.section_scroll.scroll_to_top_of_item(pos);
                         cx.notify();
                     })),
             );
@@ -481,9 +484,12 @@ impl Desktop {
                         .child(right),
                 );
             }
-            content = content.child(section);
+            groups.push(section);
         }
-        if matched == 0 {
+        if let Some(last) = groups.pop() {
+            // Even the last heading must be able to reach the top of the viewport.
+            content = content.children(groups).child(last.min_h_full());
+        } else {
             content = content.child(text("settings.search.noMatch"));
         }
         div()

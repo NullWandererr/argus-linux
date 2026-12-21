@@ -554,6 +554,7 @@
   },
   "about": {
     "tagline": "快速、现代、信息丰富的 Windows 任务管理器。",
+    "linuxCredits": "Argus 任务管理器由 {upstream} 和其他贡献者开发，Linux 移植版由 {port} 维护。",
     "admin": "正在以管理员身份运行。",
     "service": "正在以标准权限运行；特权服务已连接，可代为执行需要管理员权限的操作。",
     "standard": "正在以标准权限运行，部分系统进程的信息与操作受限。",

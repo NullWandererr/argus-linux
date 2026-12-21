@@ -1,6 +1,11 @@
 //! Device counters exposed by Linux without opening the devices themselves.
 
-use std::{collections::HashMap, fs, path::Path, sync::Arc};
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use crate::hardware::{
     CpuInfo, DiskInfo, DiskStats, GpuInfo, GpuStats, GpuUtilSource, Hardware, NicInfo, NicStats,
@@ -42,6 +47,7 @@ struct DiskCounters {
 
 pub(super) struct DeviceCounters {
     cpu: Arc<CpuInfo>,
+    sensors: CpuReadings,
     disks: HashMap<String, DiskCounters>,
     net: HashMap<String, Transfer>,
 }
@@ -60,6 +66,7 @@ impl DeviceCounters {
         }
         Self {
             cpu: Arc::new(cpu),
+            sensors: CpuReadings::discover(),
             disks: HashMap::new(),
             net: HashMap::new(),
         }
@@ -141,12 +148,112 @@ impl DeviceCounters {
             }
         }
         self.net = next_net;
-        Hardware {
+        let mut hw = Hardware {
             cpu: self.cpu.clone(),
             disks,
             nics,
             gpus: gpu_usage(processes),
             ..Hardware::default()
+        };
+        self.sensors.sample(&mut hw, elapsed);
+        hw
+    }
+}
+
+#[derive(Default)]
+struct CpuReadings {
+    clocks: Vec<PathBuf>,
+    package_temp: Vec<PathBuf>,
+    control_temp: Vec<PathBuf>,
+    socket_energy: Vec<PathBuf>,
+    last_energy: Option<u64>,
+}
+
+impl CpuReadings {
+    fn discover() -> Self {
+        let mut inputs = Self::default();
+        for policy in fs::read_dir("/sys/devices/system/cpu/cpufreq")
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            if policy.file_name().to_string_lossy().starts_with("policy") {
+                inputs.clocks.push(policy.path().join("scaling_cur_freq"));
+            }
+        }
+        for chip in fs::read_dir("/sys/class/hwmon")
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let dir = chip.path();
+            let driver = fs::read_to_string(dir.join("name")).unwrap_or_default();
+            if !matches!(driver.trim(), "coretemp" | "k10temp" | "zenergy") {
+                continue;
+            }
+            for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let name = entry.file_name();
+                let Some(stem) = name.to_str().and_then(|n| n.strip_suffix("_label")) else {
+                    continue;
+                };
+                let label = fs::read_to_string(entry.path()).unwrap_or_default();
+                let target = match (driver.trim(), label.trim()) {
+                    ("coretemp", s) if s.starts_with("Package id ") => &mut inputs.package_temp,
+                    ("k10temp", "Tdie") => &mut inputs.package_temp,
+                    ("k10temp", "Tctl") => &mut inputs.control_temp,
+                    ("zenergy", s) if s.starts_with("Esocket") => &mut inputs.socket_energy,
+                    _ => continue,
+                };
+                target.push(dir.join(format!("{stem}_input")));
+            }
+        }
+        inputs
+    }
+
+    fn sample(&mut self, hw: &mut Hardware, elapsed: Option<f64>) {
+        use crate::hardware::{CpuSensors, SensorState};
+        let read = |p: &PathBuf| fs::read_to_string(p).ok();
+        let mut khz = self
+            .clocks
+            .iter()
+            .filter_map(|p| read(p)?.trim().parse::<u64>().ok())
+            .filter(|v| *v > 0)
+            .peekable();
+        if khz.peek().is_some() {
+            let (total, count) = khz.fold((0, 0), |(sum, n), v| (sum + v, n + 1));
+            hw.cpu_mhz = Some((total / (count * 1000)) as u32);
+        }
+        let hottest = |paths: &[PathBuf]| {
+            paths
+                .iter()
+                .filter_map(|p| read(p)?.trim().parse::<i32>().ok())
+                .max()
+                .map(|v| v as f32 / 1000.)
+        };
+        let package_celsius = hottest(&self.package_temp);
+        let control_celsius = hottest(&self.control_temp);
+        if package_celsius.is_some() || control_celsius.is_some() {
+            hw.cpu_sensors = Some(CpuSensors {
+                state: SensorState::Ready,
+                package_celsius,
+                control_celsius,
+                ..Default::default()
+            });
+        }
+        if !self.socket_energy.is_empty() {
+            let current = self
+                .socket_energy
+                .iter()
+                .map(|p| read(p)?.trim().parse::<u64>().ok())
+                .sum::<Option<u64>>();
+            if let (Some(now), Some(last), Some(seconds)) =
+                (current, self.last_energy, elapsed.filter(|v| *v > 0.))
+            {
+                hw.power.package = now
+                    .checked_sub(last)
+                    .map(|uj| (uj as f64 / (1_000_000. * seconds)) as f32);
+            }
+            self.last_energy = current;
         }
     }
 }
@@ -181,6 +288,30 @@ fn network_line(line: &str) -> Option<(&str, Transfer)> {
     ))
 }
 
+fn amd_model(device: &Path) -> Option<String> {
+    static NAMES: std::sync::OnceLock<HashMap<(u16, u16), String>> = std::sync::OnceLock::new();
+    let number = |file| {
+        let value = fs::read_to_string(device.join(file)).ok()?;
+        u16::from_str_radix(value.trim().trim_start_matches("0x"), 16).ok()
+    };
+    let key = (number("device")?, number("revision")?);
+    NAMES
+        .get_or_init(|| {
+            fs::read_to_string("/usr/share/libdrm/amdgpu.ids")
+                .unwrap_or_default()
+                .lines()
+                .filter_map(|line| {
+                    let mut fields = line.splitn(3, ',').map(str::trim);
+                    let device = u16::from_str_radix(fields.next()?, 16).ok()?;
+                    let revision = u16::from_str_radix(fields.next()?, 16).ok()?;
+                    Some(((device, revision), fields.next()?.to_owned()))
+                })
+                .collect()
+        })
+        .get(&key)
+        .cloned()
+}
+
 fn gpu_usage(processes: &mut [crate::ProcessRow]) -> Vec<GpuStats> {
     let Ok(cards) = fs::read_dir("/sys/class/drm") else {
         return Vec::new();
@@ -197,7 +328,11 @@ fn gpu_usage(processes: &mut [crate::ProcessRow]) -> Vec<GpuStats> {
             let driver = fs::read_link(device.join("driver"))
                 .ok()
                 .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
-            let model = format!("{} ({name})", driver.as_deref().unwrap_or(&id));
+            let model = if vendor.trim() == "0x1002" {
+                amd_model(&device).unwrap_or_else(|| format!("AMD ({name})"))
+            } else {
+                format!("{} ({name})", driver.as_deref().unwrap_or(&id))
+            };
             let runtime =
                 fs::read_to_string(device.join("power/runtime_status")).unwrap_or_default();
             let mut gpu = GpuStats {

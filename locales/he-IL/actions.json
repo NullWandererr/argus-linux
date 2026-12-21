@@ -3,6 +3,7 @@
   "end": {
     "title": "לסיים את {name}?",
     "body": "PID {pid}. נתונים שלא נשמרו יאבדו.",
+    "requested": "נשלחה בקשת סיום עבור {name} (PID {pid}).",
     "done": "{name} הסתיים.",
     "failed": "לא ניתן היה לסיים את {name}. {error}",
     "error": {
@@ -24,6 +25,7 @@
     "partial": "{error} ({count} לא הסתיימו)"
   },
   "endTree": {
+    "signalReport": "SIGTERM נשלח: {count}. לא נשלח: {failed}.",
     "title": "לסיים את עץ התהליכים של {name}?",
     "body": {
       "one": "PID {pid} ו-{count} תהליך צאצא שלו יסתיימו. נתונים שלא נשמרו יאבדו.",

@@ -575,6 +575,7 @@
   },
   "about": {
     "tagline": "Hızlı, modern ve bilgi dolu bir Windows görev yöneticisi.",
+    "linuxCredits": "{upstream} ve projeye katkıda bulunanların geliştirdiği Argus görev yöneticisinin Linux sürümünü {port} sürdürüyor.",
     "admin": "Yönetici olarak çalışıyor.",
     "service": "Standart kullanıcı olarak çalışıyor. Ayrıcalıklı hizmet bağlı ve yönetici hakları gerektiren eylemleri yürütüyor.",
     "standard": "Standart kullanıcı olarak çalışıyor. Bazı sistem işlemlerine ait bilgiler ve eylemler sınırlı.",

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use argus_core::{Snapshot, i18n::text, tr};
 use argus_view_logic::{
     columns::ProcessColumn,
-    model::{ProcessOptions, Row, process_rows, tree_parents},
+    model::{ProcessOptions, Row, linux_process_rows, tree_parents},
     page::Page,
     views::ProcessView,
 };
@@ -19,12 +19,34 @@ use gpui_kit::{
 
 use super::{
     assets,
-    performance::{Meter, Meters},
+    performance::{Device, Meter, Meters},
 };
 use crate::{
     chrome::{PAGES, dimension},
     product_theme::token,
 };
+
+#[derive(serde::Deserialize)]
+pub(super) struct DesktopEntry {
+    id: Option<Arc<str>>,
+    name: Option<Arc<str>>,
+    publisher: Option<Arc<str>>,
+    pub(super) icon: Option<std::path::PathBuf>,
+}
+
+fn desktop_entry<'a>(
+    entries: &'a HashMap<String, DesktopEntry>,
+    process: &argus_core::ProcessRow,
+) -> Option<&'a DesktopEntry> {
+    if let Some(id) = process
+        .app_id
+        .as_deref()
+        .filter(|id| id.starts_with("flatpak:"))
+    {
+        return entries.get(id);
+    }
+    entries.get(process.path.as_deref()?)
+}
 
 pub(super) struct Desktop {
     pub snapshot: Arc<Snapshot>,
@@ -37,14 +59,17 @@ pub(super) struct Desktop {
     pub descending: bool,
     pub expanded: HashSet<String>,
     pub selected: Option<String>,
+    pub(super) desktop_entries: HashMap<String, DesktopEntry>,
+    pub(super) selected_readings: super::processes::SelectedReadings,
     pub details_open: bool,
     pub rows: Arc<Vec<Row>>,
     pub meters: Meters,
     pub device: Meter,
+    pub selected_gpu: Option<String>,
     pub device_details: bool,
     pub dark: bool,
     pub(super) paused: bool,
-    pub(super) plots: [Entity<super::performance::LivePlot>; 6],
+    pub(super) plots: Vec<Entity<super::performance::LivePlot>>,
     pub(super) movement: super::animation::Movement,
     pub table: super::tables::Table,
     pub prefs: super::preferences::Prefs,
@@ -56,13 +81,15 @@ pub(super) struct Desktop {
     pub notice: Option<String>,
     pub choice: Option<usize>,
     pub section_scroll: ScrollHandle,
+    pub picked_section: Option<usize>,
     queries: HashMap<Page, String>,
 }
 
 impl Desktop {
-    pub(super) fn show_device(&mut self, device: Meter) {
+    pub(super) fn show_device(&mut self, device: Device) {
         self.page = Page::Performance;
-        self.device = device;
+        self.device = device.meter;
+        self.selected_gpu = device.gpu(&self.snapshot).map(|g| g.info.id.clone());
         self.device_details = false;
     }
 
@@ -83,12 +110,24 @@ impl Desktop {
         if !smoke {
             focus.focus(window, cx);
         }
+        cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() && matches!(this.page, Page::Performance | Page::Processes)
+            {
+                for plot in &this.plots {
+                    plot.update(cx, |_, cx| cx.notify());
+                }
+            }
+        })
+        .detach();
         cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 if this.page == Page::Processes {
                     this.rebuild(cx);
                 } else if this.page.is_list() {
                     this.table.arrange(this.page, &this.search.read(cx).value());
+                } else if matches!(this.page, Page::Settings | Page::Components) {
+                    this.picked_section = None;
+                    this.section_scroll.scroll_to_top_of_item(0);
                 }
                 cx.notify();
             }
@@ -159,23 +198,50 @@ impl Desktop {
         })
         .detach();
         let first_page = Page::named(&prefs.start).unwrap_or_default();
+        cx.spawn(async move |owner, cx| {
+            let icons = smol::unblock(|| {
+                let result = std::process::Command::new("python3")
+                    .args(["-I", "-c", include_str!("application_icons.py")])
+                    .output()
+                    .ok()?;
+                result.status.success().then_some(())?;
+                serde_json::from_slice(&result.stdout).ok()
+            })
+            .await;
+            if let Some(icons) = icons {
+                let _ = owner.update(cx, |this, cx| {
+                    this.desktop_entries = icons;
+                    Self::apply_desktop_entries(
+                        &this.desktop_entries,
+                        Arc::make_mut(&mut this.snapshot),
+                    );
+                    this.rebuild(cx);
+                    this.record_selected_readings();
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
         let mut desktop = Self {
             snapshot: Arc::new(Snapshot::default()),
             search,
             focus,
             launch_key: Default::default(),
             page: Page::Processes,
-            view: ProcessView::Tree,
-            order: ProcessColumn::Name,
-            descending: false,
+            view: ProcessView::List,
+            order: ProcessColumn::Cpu,
+            descending: true,
             expanded: HashSet::new(),
             selected: None,
+            desktop_entries: HashMap::new(),
+            selected_readings: Default::default(),
             details_open: true,
             rows: Arc::new(Vec::new()),
             meters: Meters::default(),
-            plots: std::array::from_fn(|_| cx.new(|_| Default::default())),
+            plots: Vec::new(),
             movement: Default::default(),
             device: Meter::Cpu,
+            selected_gpu: None,
             device_details: false,
             dark,
             paused: false,
@@ -189,6 +255,7 @@ impl Desktop {
             notice: None,
             choice: None,
             section_scroll: ScrollHandle::new(),
+            picked_section: None,
             queries: HashMap::new(),
         };
         desktop.record(snapshot, cx);
@@ -213,6 +280,9 @@ impl Desktop {
         self.queries
             .insert(self.page, self.search.read(cx).value().to_string());
         self.page = page;
+        if page != Page::Processes {
+            self.selected_readings = Default::default();
+        }
         self.launch_key.recording = false;
         if page == Page::Settings {
             self.update_launch_key(None, cx);
@@ -220,6 +290,7 @@ impl Desktop {
         self.table.reset();
         self.choice = None;
         self.section_scroll = ScrollHandle::new();
+        self.picked_section = None;
         let query = self.queries.get(&page).cloned().unwrap_or_default();
         self.search.update(cx, |s, cx| s.set_value(query, w, cx));
         self.set_search_hint(w, cx);
@@ -244,10 +315,32 @@ impl Desktop {
             .find(|r| r.pid() == Some(pid))
             .map(|r| r.key.clone());
         self.details_open = true;
+        self.record_selected_readings();
         cx.notify();
     }
 
-    fn record(&mut self, snapshot: Snapshot, cx: &App) {
+    pub(super) fn desktop_entry(&self, process: &argus_core::ProcessRow) -> Option<&DesktopEntry> {
+        desktop_entry(&self.desktop_entries, process)
+    }
+
+    fn apply_desktop_entries(entries: &HashMap<String, DesktopEntry>, snapshot: &mut Snapshot) {
+        for process in &mut snapshot.processes {
+            if let Some(entry) = desktop_entry(entries, process) {
+                process.description = entry.name.clone();
+                process.company = entry.publisher.clone();
+                if process.app_id.is_none() {
+                    process.app_id = entry.id.clone();
+                }
+            }
+        }
+    }
+
+    fn record(&mut self, mut snapshot: Snapshot, cx: &mut Context<Self>) {
+        self.plots
+            .resize_with(5 + snapshot.hardware.gpus.len().max(1), || {
+                cx.new(|_| Default::default())
+            });
+        Self::apply_desktop_entries(&self.desktop_entries, &mut snapshot);
         self.meters.record(&snapshot, self.prefs.seconds);
         self.snapshot = Arc::new(snapshot);
         if self.page == Page::Processes {
@@ -256,13 +349,14 @@ impl Desktop {
                 self.expanded.retain(|key| parents.contains(key));
             }
             self.rebuild(cx);
+            self.record_selected_readings();
         }
     }
 
     pub fn rebuild(&mut self, cx: &App) {
         let search = self.search.read(cx).value();
         let empty = HashSet::new();
-        self.rows = Arc::new(process_rows(
+        self.rows = Arc::new(linux_process_rows(
             &self.snapshot,
             ProcessOptions {
                 mode: self.view,
@@ -457,7 +551,7 @@ impl Desktop {
                     .rounded_full()
                     .border_1()
                     .border_color(token("stroke", dark))
-                    .child(format!("v{}", env!("CARGO_PKG_VERSION"))),
+                    .child(format!("v{}", super::VERSION)),
             )
             .child(format!(
                 "{} {}",
@@ -522,24 +616,52 @@ impl Render for Desktop {
             Page::History => self.history_page(cx).into_any_element(),
             Page::Settings | Page::Components => self.preferences_page(cx).into_any_element(),
             Page::About => div()
+                .id("about-linux")
                 .size_full()
                 .p_4()
+                .overflow_y_scroll()
                 .flex()
                 .flex_col()
                 .gap_3()
                 .child(
                     div()
                         .text_xl()
-                        .child(format!("Argus {}", env!("CARGO_PKG_VERSION"))),
+                        .child(format!("Argus Linux {}", super::VERSION)),
                 )
-                .child("GNU AGPL-3.0-or-later")
+                .child(tr!(
+                    "settings.about.linuxCredits",
+                    port = "Calvi",
+                    upstream = "Ray-lea"
+                ))
+                .child(format!(
+                    "{} · {}",
+                    text("settings.about.license.title"),
+                    env!("CARGO_PKG_LICENSE")
+                ))
                 .child(
-                    div()
-                        .id("argus-source")
-                        .text_color(token("accent", self.dark))
-                        .cursor_pointer()
-                        .child(text("shell.page.about") + " · GitHub")
-                        .on_click(|_, _, cx| cx.open_url("https://github.com/Ray-lea/Argus")),
+                    div().flex().flex_wrap().gap_4().children(
+                        [
+                            (
+                                "argus-website",
+                                "settings.about.links.website.title",
+                                env!("CARGO_PKG_HOMEPAGE"),
+                            ),
+                            (
+                                "argus-source",
+                                "settings.about.links.repository.title",
+                                env!("CARGO_PKG_REPOSITORY"),
+                            ),
+                        ]
+                        .map(|(id, key, url)| {
+                            div()
+                                .id(id)
+                                .text_color(token("accent", self.dark))
+                                .cursor_pointer()
+                                .hover(|d| d.underline())
+                                .child(text(key))
+                                .on_click(move |_, _, cx| cx.open_url(url))
+                        }),
+                    ),
                 )
                 .into_any_element(),
             Page::Processes => self.processes_page(window, cx).into_any_element(),
@@ -659,7 +781,10 @@ pub(super) fn tool(
         .justify_center()
         .rounded_md()
         .cursor_pointer()
-        .aria_label(label)
+        .aria_label(label.clone())
+        .tooltip(move |window, cx| {
+            gpui_kit::component::tooltip::Tooltip::new(label.clone()).build(window, cx)
+        })
         .when(active, |d| d.bg(token("control-checked", dark)))
         .hover(|d| d.bg(token("hover-strong", dark)))
         .child(super::animation::ToolIcon { symbol, dark })

@@ -3,6 +3,7 @@
   "end": {
     "title": "Terminer {name} ?",
     "body": "PID {pid}. Les données non enregistrées seront perdues.",
+    "requested": "Fermeture de {name} (PID {pid}) demandée.",
     "done": "{name} a été terminé.",
     "failed": "Impossible de terminer {name}. {error}",
     "error": {
@@ -24,6 +25,7 @@
     "partial": "{error} (non terminés : {count})"
   },
   "endTree": {
+    "signalReport": "SIGTERM envoyé : {count}. Non envoyé : {failed}.",
     "title": "Terminer l’arborescence des processus de {name} ?",
     "body": {
       "one": "Le processus PID {pid} et ses processus enfants ({count}) seront terminés. Les données non enregistrées seront perdues.",

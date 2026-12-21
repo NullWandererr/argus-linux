@@ -30,6 +30,21 @@ pub struct AppKeys {
 }
 
 impl AppKeys {
+    /// Linux desktop IDs identify applications. A shell, service or shared runtime
+    /// can launch unrelated clients, so ancestry alone is never an application ID.
+    #[cfg(target_os = "linux")]
+    pub(super) fn linux(processes: &[ProcessRow]) -> Self {
+        Self {
+            keys: processes
+                .iter()
+                .map(|p| match &p.app_id {
+                    Some(id) => format!("g:desktop:{id}"),
+                    None => root_key(p),
+                })
+                .collect(),
+        }
+    }
+
     pub fn of(processes: &[ProcessRow]) -> Self {
         Self::of_shown(processes, |_| true)
     }

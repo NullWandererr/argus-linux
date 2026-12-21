@@ -22,6 +22,8 @@ mod timeline;
 mod user_groups;
 pub use app_keys::{AppKeys, app_key, lead_order};
 pub use core_grid::{CoreArrangement, CoreCaption, CoreGrid, core_grid_columns};
+#[cfg(target_os = "linux")]
+pub use process_rows::linux_process_rows;
 pub use process_rows::{process_rows, scoped_key, split_scope, summarize_services, window_key};
 pub use process_tree::tree_parents;
 pub use sensor_layout::{PresentedCpuSensors, PresentedLimit, PresentedMetric, SensorFieldMask};

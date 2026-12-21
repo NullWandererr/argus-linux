@@ -582,6 +582,7 @@
   },
   "about": {
     "tagline": "Un gestionnaire de tâches rapide, moderne et riche en informations pour Windows.",
+    "linuxCredits": "{port} maintient la version Linux du gestionnaire des tâches Argus, créé par {upstream} et les autres contributeurs du projet.",
     "admin": "Exécuté en tant qu’administrateur.",
     "service": "Exécution en tant qu’utilisateur standard. Le service privilégié est connecté et effectue des actions nécessitant des droits d’administrateur.",
     "standard": "Exécution en tant qu’utilisateur standard. Les informations et les actions pour certains processus système sont limitées.",
