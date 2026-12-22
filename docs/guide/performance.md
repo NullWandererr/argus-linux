@@ -2,6 +2,8 @@
 
 性能页按设备显示 CPU、内存、磁盘、网络、GPU、NPU 与电池的实时读数、曲线与规格。本页说明设备列表的操作、视图的布局、各设备视图的内容、内存与磁盘及 GPU 详情，以及曲线的量程。
 
+Linux 预览版的 CPU 图表可在总利用率和每个逻辑处理器之间切换。内存曲线下方的条形图显示已用和可用容量。选择单个磁盘可对照读取、写入速率与活动时间，选择网卡可对照接收和发送速率。每块 GPU 的设备信息可在利用率曲线下方展开。
+
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/guide/performance-dark.png">
 <img src="../images/guide/performance-light.png" alt="性能页：左侧的设备列表列出 CPU、内存、两块磁盘、两个网络适配器、GPU 与电池；右侧的 CPU 视图显示最近 60 秒的利用率与内核时间曲线，下方是利用率、速度、功耗等读数与处理器规格">

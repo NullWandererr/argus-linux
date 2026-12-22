@@ -65,8 +65,9 @@ pub(super) struct Desktop {
     pub rows: Arc<Vec<Row>>,
     pub meters: Meters,
     pub device: Meter,
-    pub selected_gpu: Option<String>,
-    pub device_details: bool,
+    pub selected_device: Option<String>,
+    pub logical_cpu_view: bool,
+    pub gpu_info_open: bool,
     pub dark: bool,
     pub(super) paused: bool,
     pub(super) plots: Vec<Entity<super::performance::LivePlot>>,
@@ -89,8 +90,7 @@ impl Desktop {
     pub(super) fn show_device(&mut self, device: Device) {
         self.page = Page::Performance;
         self.device = device.meter;
-        self.selected_gpu = device.gpu(&self.snapshot).map(|g| g.info.id.clone());
-        self.device_details = false;
+        self.selected_device = device.identity(&self.snapshot).map(str::to_owned);
     }
 
     pub fn new(
@@ -241,8 +241,9 @@ impl Desktop {
             plots: Vec::new(),
             movement: Default::default(),
             device: Meter::Cpu,
-            selected_gpu: None,
-            device_details: false,
+            selected_device: None,
+            logical_cpu_view: false,
+            gpu_info_open: false,
             dark,
             paused: false,
             table: Default::default(),
@@ -336,10 +337,12 @@ impl Desktop {
     }
 
     fn record(&mut self, mut snapshot: Snapshot, cx: &mut Context<Self>) {
-        self.plots
-            .resize_with(5 + snapshot.hardware.gpus.len().max(1), || {
-                cx.new(|_| Default::default())
-            });
+        self.plots.resize_with(
+            5 + snapshot.hardware.gpus.len().max(1)
+                + snapshot.hardware.disks.len()
+                + snapshot.hardware.nics.len(),
+            || cx.new(|_| Default::default()),
+        );
         Self::apply_desktop_entries(&self.desktop_entries, &mut snapshot);
         self.meters.record(&snapshot, self.prefs.seconds);
         self.snapshot = Arc::new(snapshot);
@@ -608,7 +611,7 @@ impl Render for Desktop {
         let enabled = self.prefs.motion && !cx.reduce_motion();
         super::animation::configure(enabled, cx);
         let body = match self.page {
-            Page::Performance => self.performance_page(cx).into_any_element(),
+            Page::Performance => self.performance_page(window, cx).into_any_element(),
             Page::Services | Page::Startup | Page::Network => {
                 self.inventory_page(cx).into_any_element()
             }

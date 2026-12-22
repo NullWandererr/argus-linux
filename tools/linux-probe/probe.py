@@ -161,12 +161,19 @@ def check_devices(probe):
     # This strip crosses the panel's left border, away from charts and hover effects.
     border = (271, 200, 15, 40)
     stationary = probe.grab(border)
-    for device, y in [("memory", 188), ("disk", 265), ("network", 343), ("gpu", 419), ("cpu", 110)]:
-        probe.window.warp_pointer(112, y)
-        probe.display.sync()
-        xtest.fake_input(probe.display, X.ButtonPress, 1)
-        xtest.fake_input(probe.display, X.ButtonRelease, 1)
-        probe.display.sync()
+    hardware = json.loads(command(str(probe.binary), "--snapshot"))["hardware"]
+    disks = max(1, len(hardware["disks"]))
+    interfaces = max(1, sum((nic / "device").exists() for nic in Path("/sys/class/net").iterdir()))
+    rows = [("memory", 1), ("disk", 2), ("network", 2 + disks), ("gpu", 2 + disks + interfaces), ("cpu", 0)]
+    for device, row in rows:
+        if row < 8:
+            probe.click(112, 110 + 77 * row)
+        else:
+            # The Processes band also opens devices below the visible rail.
+            probe.page(1)
+            band = ["cpu", "memory", "disk", "network", "gpu"].index(device)
+            count = 4 + max(1, len(hardware["gpus"]))
+            probe.click(int(12 + (band + 0.5) * 1256 / count), 130)
         deadline = time.monotonic() + 0.3
         while time.monotonic() < deadline:
             if probe.grab(border) != stationary:
@@ -177,10 +184,34 @@ def check_devices(probe):
             raise RuntimeError(f"Device selection did not return to {device}")
         headings[device] = heading
         selections.append(device)
-        if device in {"network", "gpu"}:
-            probe.screenshot(device)
+        probe.screenshot(device)
+        if (device == "disk" and disks > 1 or device == "network" and interfaces > 1) and row < 7:
+            identity = (850, 112, 399, 32)
+            first = probe.grab(identity)
+            probe.click(112, 110 + 77 * (row + 1))
+            wait_for(lambda: probe.grab(identity) != first, f"second {device} identity")
+            probe.screenshot(device + "-2")
+            probe.click(112, 110 + 77 * row)
+            wait_for(lambda: probe.grab(identity) == first, f"first {device} identity")
+        if device == "gpu" and hardware["gpus"]:
+            info = (297, 585, 330, 22)
+            edge = (315, 193, 240, 2)
+            closed, chart = probe.grab(info), probe.grab(edge)
+            probe.click(381, 566)
+            wait_for(lambda: probe.grab(info) != closed, "GPU device information")
+            if probe.grab(edge) != chart:
+                raise RuntimeError("The GPU chart moved when opening device information")
+            probe.screenshot("gpu-information")
+            probe.click(381, 566)
+            wait_for(lambda: probe.grab(info) == closed, "collapsed GPU device information")
     if len(set(headings.values())) != 5:
         raise RuntimeError("Expected five distinct performance headings")
+    total = probe.grab((315, 193, 240, 2))
+    probe.click(535, 126)
+    wait_for(lambda: probe.grab((315, 193, 240, 2)) != total, "logical processor charts")
+    probe.screenshot("logical-cpu")
+    probe.click(410, 126)
+    wait_for(lambda: probe.grab((315, 193, 240, 2)) == total, "overall CPU chart")
     return {"device_selection": selections}
 
 

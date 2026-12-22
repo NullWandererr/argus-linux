@@ -259,11 +259,16 @@ impl LinuxCollector {
             .filter_map(CpuTime::parse)
             .filter_map(|(id, time)| Some((id?, time)))
             .collect();
-        let (core_load, core_kernel) = cores
-            .iter()
-            .map(|(id, time)| time.load(*self.cores.get(id)?))
-            .map(|load| (load.map(|(busy, _)| busy), load.map(|(_, kernel)| kernel)))
-            .unzip();
+        // Keep the CPU number as the index even while a lower-numbered CPU is offline.
+        let slots = cores.last_key_value().map_or(0, |(&id, _)| id as usize + 1);
+        let mut core_load = vec![None; slots];
+        let mut core_kernel = vec![None; slots];
+        for (&id, time) in &cores {
+            if let Some((busy, kernel)) = self.cores.get(&id).and_then(|old| time.load(*old)) {
+                core_load[id as usize] = Some(busy);
+                core_kernel[id as usize] = Some(kernel);
+            }
+        }
         let logical_cpus = cores.len() as u32;
         self.cores = cores;
         let mut previous = HashMap::with_capacity(self.processes.len());
