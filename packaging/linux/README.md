@@ -6,12 +6,11 @@ El mismo instalador se ha probado en **Debian 13.8 y Bazzite 45**, ambos con KDE
 
 ## Instalar
 
-1. Guarda en una carpeta el **instalador** (termina en `.run`) y **su suma de verificación** (termina en `.run.sha256`). Si has recibido el instalador de la preview privada, usa esos dos archivos. Cuando se publique, estarán en **Releases → Assets** del repositorio de Argus Linux.
-2. Abre una terminal en esa carpeta. Para la revisión `7921265c`, copia estas dos líneas. Si instalas otra revisión, cambia el nombre de la primera línea por el del archivo `.run` que hayas descargado.
+1. Guarda en una carpeta vacía el **instalador** (termina en `.run`) y **su suma de verificación** (termina en `.run.sha256`). Si has recibido el instalador de la preview privada, usa esos dos archivos. Cuando se publique, estarán en **Releases → Assets** del repositorio de Argus Linux.
+2. Abre una terminal en esa carpeta, que debe contener solo los dos archivos de la entrega, y ejecuta:
 
    ```sh
-   instalador='Argus-Linux-0.1.0-alpha.1-7921265c-debian-bazzite-x86_64.run'
-   sha256sum --check "./$instalador.sha256" && sh "./$instalador"
+   sha256sum --check ./Argus-Linux-*.run.sha256 && sh ./Argus-Linux-*.run
    ```
 
    El instalador se ejecuta solo si la suma coincide. Si falla la comprobación, vuelve a descargar los dos archivos de la misma entrega.
