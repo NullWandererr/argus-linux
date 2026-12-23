@@ -153,10 +153,7 @@ impl Desktop {
             .and_then(|name| name.to_str());
         let asset = self.desktop_entry(p).and_then(|entry| entry.icon.as_ref());
         if p.pid == std::process::id() {
-            return img("argus/logo.svg")
-                .size(px(size))
-                .flex_shrink_0()
-                .into_any_element();
+            return crate::logo::logo(size).into_any_element();
         }
         if let Some(path) = asset {
             let dark = self.dark;

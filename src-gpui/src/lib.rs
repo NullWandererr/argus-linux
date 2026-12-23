@@ -31,6 +31,7 @@ mod native_runtime;
 mod packaging;
 mod platform;
 mod portable_cleanup;
+mod logo;
 mod product_theme;
 mod regional;
 mod restart;

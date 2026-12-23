@@ -19,6 +19,8 @@ mod icon_pose;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
+mod logo;
+#[cfg(target_os = "linux")]
 mod product_theme;
 
 #[cfg(target_os = "linux")]

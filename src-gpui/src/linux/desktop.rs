@@ -398,7 +398,7 @@ impl Desktop {
                         .flex()
                         .items_center()
                         .gap_3()
-                        .child(img("argus/logo.svg").size(px(24.)))
+                        .child(crate::logo::logo(24.))
                         .child(div().text_base().child("Argus")),
                 )
                 .when(self.page.is_list(), |d| {
