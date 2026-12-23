@@ -25,7 +25,7 @@
 </p>
 <!-- languages:end -->
 
-[Argus Linux · Instalación en Bazzite](../packaging/linux/README.md)
+[Argus Linux · Instalación en Debian y Bazzite](../packaging/linux/README.md)
 
 <a href="https://argustask.com/es/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/es-dark.svg"><img src="../docs/images/website/es-light.svg" alt="Sitio web y demo"></picture></a>
 
