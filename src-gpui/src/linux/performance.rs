@@ -3,7 +3,7 @@ use std::{
     cell::RefCell,
     collections::VecDeque,
     rc::Rc,
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use argus_core::{Snapshot, hardware::GpuStats, i18n::text, tr};
@@ -472,6 +472,25 @@ mod tests {
     };
 
     #[test]
+    fn small_band_steps_can_share_a_bounded_frame_deadline() {
+        use super::{band_period, next_band_frame};
+        use std::time::{Duration, Instant};
+
+        assert_eq!(band_period(5_000., 1280.), None);
+        assert_eq!(band_period(60_000., 3840.), None);
+        let period = band_period(60_000., 1280.).unwrap();
+        assert_eq!(period, Duration::from_millis(50));
+        assert!(period.as_secs_f64() * 256. / 60. <= 0.25);
+        let now = Instant::now();
+        let deadline = next_band_frame(period, now);
+        assert_eq!(
+            next_band_frame(period, deadline - Duration::from_millis(1)),
+            deadline
+        );
+        assert_eq!(next_band_frame(period, deadline), deadline + period);
+    }
+
+    #[test]
     fn disk_history_follows_the_device_across_reordering_and_missing_samples() {
         let disk = |name: &str, read, write| {
             let mut info = DiskInfo::default();
@@ -594,6 +613,22 @@ fn draw_plot(
     .size_full()
 }
 
+// The band cards share the window width equally. Use an upper bound on the width
+// of one card so adding devices cannot increase the distance between paints.
+fn band_period(span_ms: f64, window_width_px: f64) -> Option<Duration> {
+    let card_width = (window_width_px / Meter::ALL.len() as f64).max(1.);
+    let quarter_pixel_ms = 0.25 * span_ms / card_width;
+    (quarter_pixel_ms >= 32.).then(|| Duration::from_millis(quarter_pixel_ms.min(50.) as u64))
+}
+
+// All cards aim for the same deadline, even when GPUI renders them separately.
+fn next_band_frame(period: Duration, now: Instant) -> Instant {
+    static EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    let elapsed = now.saturating_duration_since(*EPOCH.get_or_init(|| now));
+    let remainder = (elapsed.as_nanos() % period.as_nanos()) as u64;
+    now + period - Duration::from_nanos(remainder)
+}
+
 #[derive(Default)]
 pub(super) struct LivePlot {
     input: Option<(u64, Device, bool, bool, bool, bool)>,
@@ -610,24 +645,9 @@ impl Render for LivePlot {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (_, device, dark, moving, paused, band) = self.input.expect("configured plot");
         let clock = self.clock.as_ref().unwrap().borrow();
+        let now = Instant::now();
         let end = if moving {
-            if !paused && clock.moving() && self.series.len() >= 2 {
-                if self.grid || band {
-                    window.request_animation_frame();
-                } else if !self.timer_pending {
-                    // In the device rail, 125 ms advances the curve by less than a fifth of a pixel.
-                    self.timer_pending = true;
-                    cx.spawn(async move |this, cx| {
-                        smol::Timer::after(std::time::Duration::from_millis(125)).await;
-                        let _ = this.update(cx, |this, cx| {
-                            this.timer_pending = false;
-                            cx.notify();
-                        });
-                    })
-                    .detach();
-                }
-            }
-            clock.end(Instant::now())
+            clock.end(now)
         } else {
             self.latest as f64
         };
@@ -637,6 +657,31 @@ impl Render for LivePlot {
         } else {
             60_000.
         };
+        if moving && !paused && clock.moving() && self.series.len() >= 2 {
+            let deadline = if band {
+                let width = f32::from(window.viewport_size().width) * window.scale_factor();
+                band_period(span_ms, width.into()).map(|period| next_band_frame(period, now))
+            } else if self.grid {
+                None
+            } else {
+                Some(now + Duration::from_millis(125))
+            };
+            if let Some(deadline) = deadline {
+                if !self.timer_pending {
+                    self.timer_pending = true;
+                    cx.spawn(async move |this, cx| {
+                        smol::Timer::at(deadline).await;
+                        let _ = this.update(cx, |this, cx| {
+                            this.timer_pending = false;
+                            cx.notify();
+                        });
+                    })
+                    .detach();
+                }
+            } else {
+                window.request_animation_frame();
+            }
+        }
         let scale = (60_000. / span_ms) as f32;
         let shift = ((self.latest as f64 - end) / span_ms) as f32;
         let project = move |x| 1. + (x - 1.) * scale + shift;
