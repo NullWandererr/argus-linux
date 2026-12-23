@@ -49,7 +49,8 @@ pub(super) struct Table {
     busy: bool,
     pub last: Option<Instant>,
     loaded: bool,
-    error: Option<String>,
+    load_error: Option<String>,
+    action_error: Option<String>,
     action: bool,
 }
 
@@ -108,17 +109,20 @@ impl Table {
         }
         let mut visible = Vec::new();
         if self.grouped && page == Page::Network {
-            let mut groups = std::collections::BTreeMap::<String, Vec<usize>>::new();
+            let mut positions = std::collections::HashMap::new();
+            let mut groups: Vec<(&str, Vec<usize>)> = Vec::new();
             for i in keys {
-                groups
-                    .entry(self.data[i].cells[0].clone())
-                    .or_default()
-                    .push(i);
+                let name = self.data[i].cells[0].as_str();
+                let slot = positions.entry(name).or_insert_with(|| {
+                    groups.push((name, Vec::new()));
+                    groups.len() - 1
+                });
+                groups[*slot].1.push(i);
             }
-            self.open_groups.retain(|name| groups.contains_key(name));
+            self.open_groups.retain(|name| positions.contains_key(name.as_str()));
             for (name, items) in groups {
                 visible.push((items[0], items.len()));
-                if self.open_groups.contains(&name) {
+                if self.open_groups.contains(name) {
                     visible.extend(items.into_iter().map(|i| (i, 0)));
                 }
             }
@@ -148,11 +152,12 @@ impl Desktop {
                 this.table.loaded = true;
                 match result {
                     Ok(rows) => {
+                        this.table.load_error = None;
                         this.table.data = rows;
                         this.table.arrange(page, &this.search.read(cx).value());
                     }
                     Err(err) => {
-                        this.table.error = Some(err.to_string());
+                        this.table.load_error = Some(err.to_string());
                         this.table.data.clear();
                         this.table.visible = Arc::default();
                     }
@@ -179,7 +184,7 @@ impl Desktop {
                     return;
                 }
                 this.table.action = false;
-                this.table.error = result.err().map(|e| e.to_string());
+                this.table.action_error = result.err().map(|e| e.to_string());
                 this.table.last = None;
                 this.refresh_table(cx);
                 cx.notify();
@@ -313,6 +318,7 @@ impl Desktop {
             ),
             _ => format!("{} · {total}", text("shell.page.network")),
         };
+        let error = self.table.load_error.as_ref().or(self.table.action_error.as_ref());
         let mut body = panel(dark).size_full().overflow_hidden().child(header);
         if self.table.visible.is_empty() {
             body =
@@ -323,7 +329,7 @@ impl Desktop {
                         .justify_center()
                         .items_center()
                         .text_color(token("ink-2", dark))
-                        .child(self.table.error.clone().unwrap_or_else(|| {
+                        .child(error.cloned().unwrap_or_else(|| {
                             text(if self.table.loaded { empty } else { loading })
                         })),
                 );
@@ -466,7 +472,7 @@ impl Desktop {
                 .border_color(token("stroke", dark))
                 .text_xs()
                 .text_color(token("ink-2", dark))
-                .child(self.table.error.as_ref().cloned().unwrap_or(summary)),
+                .child(error.cloned().unwrap_or(summary)),
         )
     }
 }

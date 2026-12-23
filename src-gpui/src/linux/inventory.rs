@@ -212,6 +212,10 @@ fn startup() -> io::Result<Vec<Entry>> {
             .filter(|p| p.is_absolute())
             .map(|p| p.join("autostart")),
     );
+    let locale = argus_core::i18n::locale().tag();
+    let language = locale.split('-').next().unwrap_or(locale);
+    let regional_name = format!("Name[{}]", locale.replace('-', "_"));
+    let language_name = format!("Name[{language}]");
     let desktops = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let mut entries = BTreeMap::new();
     for dir in dirs {
@@ -229,7 +233,9 @@ fn startup() -> io::Result<Vec<Entry>> {
             if entries.contains_key(&key) {
                 continue;
             }
-            let contents = fs::read_to_string(&path)?;
+            let Ok(contents) = fs::read_to_string(&path) else {
+                continue;
+            };
             let fields = main_section(&contents);
             let get = |k| fields.get(k).copied().unwrap_or("");
             let hidden = get("Hidden").eq_ignore_ascii_case("true");
@@ -253,13 +259,13 @@ fn startup() -> io::Result<Vec<Entry>> {
                         env::split_paths(&env::var_os("PATH").unwrap_or_default())
                             .any(|p| executable(&p.join(try_exec)))
                     });
-            let name = get("Name");
+            let name = [regional_name.as_str(), language_name.as_str(), "Name"]
+                .into_iter()
+                .map(get)
+                .find(|value| !value.is_empty())
+                .unwrap_or(&key);
             let cells = vec![
-                if name.is_empty() {
-                    key.clone()
-                } else {
-                    name.into()
-                },
+                name.into(),
                 get("X-KDE-PluginInfo-Author").into(),
                 text(if hidden || !eligible {
                     "common.disabled"

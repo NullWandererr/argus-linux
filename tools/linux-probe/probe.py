@@ -257,6 +257,8 @@ def check_controls(probe, prefs):
     entry = Path(os.environ["XDG_CONFIG_DIRS"]) / "autostart/argus-fixture.desktop"
     override = prefs.parents[1] / "autostart" / entry.name
     entry.parent.mkdir(parents=True)
+    # A stale autostart symlink must not hide the valid entries on the page.
+    (entry.parent / "stale.desktop").symlink_to(entry.parent / "removed.desktop")
     entry.write_text("[Desktop Entry]\nType=Application\nName=Argus Test\nExec=/bin/true\n")
     probe.page(4)
     probe.click(425, 143)
