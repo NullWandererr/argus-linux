@@ -119,7 +119,8 @@ impl Table {
                 });
                 groups[*slot].1.push(i);
             }
-            self.open_groups.retain(|name| positions.contains_key(name.as_str()));
+            self.open_groups
+                .retain(|name| positions.contains_key(name.as_str()));
             for (name, items) in groups {
                 visible.push((items[0], items.len()));
                 if self.open_groups.contains(name) {
@@ -207,14 +208,9 @@ impl Desktop {
                 ("stop", "StopIcon", "services.control.stop"),
                 ("restart", "RestartIcon", "services.control.restart"),
             ] {
-                let unit = selected.and_then(|r| match &r.target {
-                    Target::Service {
-                        unit,
-                        user: true,
-                        active,
-                    } if (verb == "start") != *active => Some(unit.clone()),
-                    _ => None,
-                });
+                let unit = selected
+                    .and_then(|r| inventory::service_control(&r.target, verb))
+                    .map(str::to_owned);
                 let mut control = tool(verb, symbol, text(label), false, dark);
                 if let Some(unit) = unit.filter(|_| !self.table.action) {
                     control = control.on_click(cx.listener(move |this, _, _, cx| {
@@ -318,7 +314,11 @@ impl Desktop {
             ),
             _ => format!("{} · {total}", text("shell.page.network")),
         };
-        let error = self.table.load_error.as_ref().or(self.table.action_error.as_ref());
+        let error = self
+            .table
+            .load_error
+            .as_ref()
+            .or(self.table.action_error.as_ref());
         let mut body = panel(dark).size_full().overflow_hidden().child(header);
         if self.table.visible.is_empty() {
             body =

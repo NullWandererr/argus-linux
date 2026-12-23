@@ -101,7 +101,6 @@ fn access(change: Option<(Sequences, i32)>) -> anyhow::Result<(Sequences, Option
         "/kglobalaccel",
         "org.kde.KGlobalAccel",
     )?;
-    let _: zbus::zvariant::OwnedObjectPath = kde.call("getComponent", &(COMPONENT,))?;
     let read = || kde.call::<_, _, Sequences>("shortcutKeys", &(ACTION.as_slice(),));
     let before = read()?;
     let Some((expected, code)) = change else {
@@ -114,6 +113,10 @@ fn access(change: Option<(Sequences, i32)>) -> anyhow::Result<(Sequences, Option
     let available: bool = kde.call("globalShortcutAvailable", &(&desired[0], COMPONENT))?;
     if !available {
         return Ok((before, Some(text("settings.hotkey.occupied"))));
+    }
+    if before.is_empty() {
+        // A newly installed desktop entry has no KGlobalAccel action until it is registered.
+        kde.call::<_, _, ()>("doRegister", &(ACTION.as_slice(),))?;
     }
     // SetPresent | NoAutoloading activates the launcher immediately in this session.
     let applied: Sequences = kde.call("setShortcutKeys", &(ACTION.as_slice(), &desired, 6u32))?;

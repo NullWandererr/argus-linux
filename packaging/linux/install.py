@@ -23,8 +23,19 @@ def install():
     folder = data / "argus-linux-preview"
     apps = data / "applications"
     launcher = apps / (APP_ID + ".desktop")
-    if launcher.exists() and MARKER not in launcher.read_text().splitlines():
-        raise ValueError(f"Ya existe otro lanzador de Argus en {launcher}.")
+    shortcut = ""
+    if launcher.exists():
+        existing = launcher.read_text().splitlines()
+        if MARKER not in existing:
+            raise ValueError(f"Ya existe otro lanzador de Argus en {launcher}.")
+        # Plasma can store the user's shortcut in the managed desktop entry.
+        main = False
+        for line in existing:
+            if line.strip().startswith("["):
+                main = line.strip() == "[Desktop Entry]"
+            elif main and line.startswith("X-KDE-Shortcuts="):
+                shortcut = line + "\n"
+                break
     # Exec is parsed by the desktop entry reader, not by a shell.
     exe = str(folder / "argus").replace("%", "%%")
     for ch in ('\\', '"', '`', '$'):
@@ -43,7 +54,7 @@ Terminal=false
 Categories=System;Monitor;
 StartupWMClass={APP_ID}
 {MARKER}
-"""
+{shortcut}"""
     apps.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=data) as tmp:
         stage = Path(tmp)

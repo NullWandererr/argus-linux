@@ -11,8 +11,27 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gio, GLib, Gtk
 
 
+def program(entry):
+    """The program a launcher runs, unquoted as GIO does before launching it.
+
+    get_executable() returns the first space-separated chunk of Exec, so a
+    quoted path keeps its quotes and a path with spaces is cut. GIO launches
+    with g_shell_parse_argv() on the Exec value, so the same parser gives the
+    file that actually runs. %% stands for a literal percent sign.
+    """
+    line = entry.get_commandline()
+    if line:
+        try:
+            parsed = GLib.shell_parse_argv(line)
+        except GLib.Error:
+            return None
+        argv = parsed[1] if isinstance(parsed, tuple) else parsed
+        return argv[0].replace("%%", "%") if argv else None
+    return entry.get_executable() or None
+
+
 def executable(entry):
-    command = entry.get_executable() or ""
+    command = program(entry) or ""
     name = os.path.basename(command)
     if name == "flatpak":
         app = entry.get_string("X-Flatpak") if isinstance(entry, Gio.DesktopAppInfo) else None
@@ -93,4 +112,5 @@ def catalog():
     return catalog
 
 
-print(json.dumps(catalog()))
+if __name__ == "__main__":
+    print(json.dumps(catalog()))

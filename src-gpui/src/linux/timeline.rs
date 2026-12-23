@@ -10,8 +10,8 @@ use std::{
     collections::VecDeque,
     fs::{self, OpenOptions},
     io::{self, BufRead, Write},
-    os::unix::fs::OpenOptionsExt,
-    path::PathBuf,
+    os::unix::fs::{FileExt, OpenOptionsExt},
+    path::{Path, PathBuf},
 };
 
 const HOUR: i64 = 3_600_000;
@@ -65,15 +65,20 @@ fn state_dir() -> io::Result<PathBuf> {
         .ok_or(io::ErrorKind::NotFound.into())
 }
 pub(super) fn restore(now: i64) -> VecDeque<Sample> {
+    state_dir()
+        .map(|dir| restore_from(&dir, now))
+        .unwrap_or_default()
+}
+fn restore_from(dir: &Path, now: i64) -> VecDeque<Sample> {
     let mut samples = Vec::new();
-    if let Ok(dir) = state_dir() {
-        for bucket in [now / HOUR - 1, now / HOUR] {
-            if let Ok(file) = fs::File::open(dir.join(format!("{bucket}.jsonl"))) {
-                for line in io::BufReader::new(file).lines().map_while(Result::ok) {
-                    if let Ok(s) = serde_json::from_str::<Sample>(&line) {
-                        if (now - HOUR..=now).contains(&s.at) {
-                            samples.push(s);
-                        }
+    for bucket in [now / HOUR - 1, now / HOUR] {
+        if let Ok(file) = fs::File::open(dir.join(format!("{bucket}.jsonl"))) {
+            // Lines are split as bytes: an interrupted write can cut a UTF-8
+            // sequence, and only that line may be lost, not the ones after it.
+            for line in io::BufReader::new(file).split(b'\n').map_while(Result::ok) {
+                if let Ok(s) = serde_json::from_slice::<Sample>(&line) {
+                    if (now - HOUR..=now).contains(&s.at) {
+                        samples.push(s);
                     }
                 }
             }
@@ -83,9 +88,30 @@ pub(super) fn restore(now: i64) -> VecDeque<Sample> {
     samples.dedup_by_key(|s| s.at / 5000);
     samples.into()
 }
+/// Opens an hour file for appending. If a previous writer stopped in the middle
+/// of a line, that line is closed first so the next sample starts on its own.
+fn open_bucket(path: &Path) -> io::Result<fs::File> {
+    let mut file = OpenOptions::new()
+        .create(true)
+        .read(true)
+        .append(true)
+        .mode(0o600)
+        .open(path)?;
+    let len = file.metadata()?.len();
+    if len > 0 {
+        let mut last = [0];
+        file.read_exact_at(&mut last, len - 1)?;
+        if last[0] != b'\n' {
+            file.write_all(b"\n")?;
+        }
+    }
+    Ok(file)
+}
 pub(super) fn store(samples: smol::channel::Receiver<Sample>) -> io::Result<()> {
-    let dir = state_dir()?;
-    fs::create_dir_all(&dir)?;
+    store_in(&state_dir()?, samples)
+}
+fn store_in(dir: &Path, samples: smol::channel::Receiver<Sample>) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
     let lock = OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -100,7 +126,7 @@ pub(super) fn store(samples: smol::channel::Receiver<Sample>) -> io::Result<()> 
     while let Ok(s) = samples.recv_blocking() {
         let next = s.at / HOUR;
         if next != bucket {
-            for entry in fs::read_dir(&dir)?.flatten() {
+            for entry in fs::read_dir(dir)?.flatten() {
                 let path = entry.path();
                 if path.extension().is_some_and(|x| x == "jsonl")
                     && path
@@ -112,13 +138,7 @@ pub(super) fn store(samples: smol::channel::Receiver<Sample>) -> io::Result<()> 
                     fs::remove_file(path)?;
                 }
             }
-            output = Some(
-                OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .mode(0o600)
-                    .open(dir.join(format!("{next}.jsonl")))?,
-            );
+            output = Some(open_bucket(&dir.join(format!("{next}.jsonl")))?);
             bucket = next;
         }
         if let Some(file) = output.as_mut() {
@@ -157,13 +177,35 @@ impl Timeline {
             sender,
         }
     }
+    /// The sample the page presents: the chosen moment, or the latest one live.
+    fn shown(&self) -> Option<&Sample> {
+        match self.cursor {
+            Some(at) => self
+                .samples
+                .binary_search_by_key(&at, |s| s.at)
+                .ok()
+                .map(|i| &self.samples[i]),
+            None => self.samples.back(),
+        }
+    }
     pub fn push(&mut self, s: &Snapshot, enabled: bool) {
-        while self
-            .samples
-            .front()
-            .is_some_and(|p| p.at < s.timestamp - HOUR || p.at > s.timestamp)
-        {
+        let now = s.timestamp;
+        // Samples stay sorted by time, so pruning only touches the ends: the
+        // front holds those older than an hour and, after the clock moves
+        // back, the back holds those that now lie in the future.
+        while self.samples.front().is_some_and(|p| p.at < now - HOUR) {
             self.samples.pop_front();
+        }
+        while self.samples.back().is_some_and(|p| p.at > now) {
+            self.samples.pop_back();
+        }
+        if self
+            .cursor
+            .is_some_and(|at| self.samples.binary_search_by_key(&at, |p| p.at).is_err())
+        {
+            // The chosen moment left the buffer: go back to live data, visibly,
+            // instead of showing current processes under that moment's label.
+            self.cursor = None;
         }
         if !enabled
             || s.seq < 2
@@ -317,10 +359,7 @@ impl Desktop {
         let dark = self.dark;
         let end = h.samples.back().map_or(self.snapshot.timestamp, |s| s.at);
         let start = end - h.span;
-        let active = h
-            .cursor
-            .and_then(|t| h.samples.iter().rev().find(|s| s.at <= t))
-            .or_else(|| h.samples.back());
+        let active = h.shown();
         let metric = h.metric;
         let mut series = Vec::new();
         let mut prev = None;
@@ -535,4 +574,94 @@ fn history_row(values: [String; 4], dark: bool, header: bool) -> Div {
                 .into_iter()
                 .map(|v| div().flex_1().min_w_0().truncate().child(v)),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HOUR, Sample, Timeline, restore_from, store_in};
+    use argus_core::Snapshot;
+    use std::{collections::VecDeque, fs};
+
+    fn sample(at: i64) -> Sample {
+        Sample {
+            at,
+            levels: [None; 5],
+            memory: 0,
+            top: Vec::new(),
+            watch: None,
+        }
+    }
+    fn snapshot(at: i64) -> Snapshot {
+        Snapshot {
+            seq: 5,
+            timestamp: at,
+            ..Default::default()
+        }
+    }
+    fn times(samples: &VecDeque<Sample>) -> Vec<i64> {
+        samples.iter().map(|s| s.at).collect()
+    }
+
+    #[test]
+    fn a_chosen_moment_stays_until_it_expires_and_then_returns_to_live() {
+        let mut timeline = Timeline::new(VecDeque::from([sample(1_000), sample(6_000)]), false);
+        timeline.cursor = Some(1_000);
+        timeline.push(&snapshot(HOUR + 500), true);
+        assert_eq!(timeline.cursor, Some(1_000));
+        assert_eq!(timeline.shown().map(|s| s.at), Some(1_000));
+
+        timeline.push(&snapshot(HOUR + 5_500), true);
+        assert_eq!(
+            timeline.cursor, None,
+            "an expired moment must not stay selected"
+        );
+        assert_eq!(
+            timeline.shown().map(|s| s.at),
+            timeline.samples.back().map(|s| s.at)
+        );
+    }
+
+    #[test]
+    fn a_clock_moving_back_drops_samples_from_the_future() {
+        let mut timeline = Timeline::new(VecDeque::new(), false);
+        for seconds in [100, 105, 110, 103] {
+            timeline.push(&snapshot(seconds * 1_000), true);
+        }
+        let at = times(&timeline.samples);
+        assert!(at.windows(2).all(|w| w[0] < w[1]), "{at:?}");
+        assert!(
+            at.iter().all(|t| (103_000 - HOUR..=103_000).contains(t)),
+            "{at:?}"
+        );
+        assert_eq!(at, [100_000]);
+
+        timeline.push(&snapshot(116_000), true);
+        assert_eq!(times(&timeline.samples), [100_000, 116_000]);
+    }
+
+    #[test]
+    fn samples_written_after_an_interrupted_line_are_restored() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = 10 * HOUR;
+        let mut cut = sample(base + 2_500);
+        cut.top.push(("Música".into(), 7, 1.5, 4096));
+        let cut = serde_json::to_vec(&cut).unwrap();
+        // Stop in the middle of "ú" so the fragment is not even valid UTF-8.
+        let middle = cut.windows(2).position(|w| w == "ú".as_bytes()).unwrap() + 1;
+        let mut file = serde_json::to_vec(&sample(base)).unwrap();
+        file.push(b'\n');
+        file.extend_from_slice(&cut[..middle]);
+        fs::write(dir.path().join(format!("{}.jsonl", base / HOUR)), file).unwrap();
+
+        let (tx, rx) = smol::channel::unbounded();
+        tx.try_send(sample(base + 5_000)).unwrap();
+        tx.try_send(sample(base + 10_000)).unwrap();
+        drop(tx);
+        store_in(dir.path(), rx).unwrap();
+
+        assert_eq!(
+            times(&restore_from(dir.path(), base + 10_000)),
+            [base, base + 5_000, base + 10_000]
+        );
+    }
 }
