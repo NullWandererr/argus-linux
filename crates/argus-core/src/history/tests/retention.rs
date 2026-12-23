@@ -280,6 +280,13 @@ fn recovery_discards_only_unpublished_partial_copies() {
     fs::remove_dir_all(dest).unwrap();
 }
 
+#[cfg(unix)]
+fn volume_id(path: &Path) -> u64 {
+    use std::os::unix::fs::MetadataExt;
+    owned_directory(path).unwrap().metadata().unwrap().dev()
+}
+
+#[cfg(windows)]
 fn volume_id(path: &Path) -> u32 {
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::{Foundation::HANDLE, Storage::FileSystem::GetFileInformationByHandle};
@@ -303,9 +310,13 @@ fn interrupt_after_primary(tag: &str, destination_root: &Path, same_volume: bool
     let expected = serde_json::to_value(frame(&source, ts).unwrap()).unwrap();
     let primary = day_path(&source, day);
     let processes = fs::read(primary.with_extension("proc")).unwrap();
-    use std::os::windows::process::CommandExt;
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
-        .creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0)
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        child.creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0);
+    }
+    let status = child
         .args([
             "--exact",
             "history::tests::retention::migration_exit_child",

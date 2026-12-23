@@ -160,7 +160,7 @@ pub(super) fn move_with<T>(
     let mut left_behind = 0;
     for name in names {
         let path = redundant.join(name);
-        if let Err(e) = fs::remove_file(&path) {
+        if let Err(e) = super::maintenance::remove_record(&path) {
             crate::diagnostics::file_failure("history move cleanup", &path, &e);
             left_behind += 1;
         }
@@ -169,7 +169,7 @@ pub(super) fn move_with<T>(
     // moved: the store deletes it on its next open, so only the side given
     // up needs it removed here.
     let upgrade_tmp = redundant.join(super::watch::UPGRADE_TMP_NAME);
-    match fs::remove_file(&upgrade_tmp) {
+    match super::maintenance::remove_record(&upgrade_tmp) {
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => {

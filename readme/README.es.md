@@ -25,6 +25,8 @@
 </p>
 <!-- languages:end -->
 
+[Argus Linux · Instalación en Bazzite](../packaging/linux/README.md)
+
 <a href="https://argustask.com/es/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/es-dark.svg"><img src="../docs/images/website/es-light.svg" alt="Sitio web y demo"></picture></a>
 
 [![Última versión](https://img.shields.io/github/v/release/Ray-lea/Argus?include_prereleases=&sort=semver&label=%C3%9Altima+versi%C3%B3n&color=2f80ed)](https://github.com/Ray-lea/Argus/releases)

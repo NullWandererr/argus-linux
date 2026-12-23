@@ -1,0 +1,52 @@
+name: Package Linux preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CARGO_PROFILE_QUICK_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential binutils clang cmake pkg-config \
+            libfontconfig1-dev libfreetype-dev libwayland-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libx11-dev libxcb1-dev libxcursor-dev \
+            libxrandr-dev libxi-dev libvulkan-dev libssl-dev
+          rustup toolchain install stable --profile minimal --no-self-update
+      - name: Test Linux core and application
+        run: |
+          cargo +stable test --profile quick --locked -p argus-core --lib --test linux_snapshot
+          cargo +stable test --profile quick --locked -p argus-view-logic --lib
+          cargo +stable test --profile quick --locked -p argus --bin argus
+      - name: Build installer
+        run: |
+          cargo +stable build --profile quick --locked -p argus --bin argus
+          version=$(cat packaging/linux/VERSION)
+          file="Argus-Linux-${version}-${GITHUB_SHA:0:8}-x86_64.run"
+          python3 packaging/linux/build-installer.py target/quick/argus "dist/linux/$file"
+          cd dist/linux
+          sha256sum "$file" > "$file.sha256"
+      - name: Install, update and sample
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/Argus installation"
+          cd dist/linux
+          sha256sum --check ./*.sha256
+          sh ./*.run --quiet
+          sh ./*.run --quiet
+          test -f "$XDG_DATA_HOME/applications/dev.argus.taskmanager.linux.desktop"
+          "$XDG_DATA_HOME/argus-linux-preview/argus" --snapshot | \
+            python3 -c 'import json, sys; s = json.load(sys.stdin); assert s["processes"] and s["system"]["memTotal"] > 0'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Argus-Linux-x86_64
+          path: dist/linux/
+          if-no-files-found: error

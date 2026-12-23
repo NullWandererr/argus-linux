@@ -29,13 +29,25 @@ pub(super) fn pin_marker(dir: &Path, exclusive: bool) -> io::Result<fs::File> {
 }
 
 #[cfg(not(windows))]
-pub(super) fn pin_marker(dir: &Path, _exclusive: bool) -> io::Result<fs::File> {
+pub(super) fn pin_marker(dir: &Path, exclusive: bool) -> io::Result<fs::File> {
     let path = dir.join(MARKER);
     let symlink_meta = fs::symlink_metadata(&path)?;
     if !symlink_meta.file_type().is_file() {
         return Err(invalid());
     }
-    let marker = OpenOptions::new().read(true).open(&path)?;
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let marker = options.open(&path)?;
+    if exclusive {
+        marker.try_lock()?;
+    } else {
+        marker.try_lock_shared()?;
+    }
     let meta = marker.metadata()?;
     if !meta.is_file() {
         return Err(invalid());

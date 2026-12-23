@@ -160,7 +160,8 @@ pub fn error_chain(error: &(dyn std::error::Error + 'static)) -> String {
 /// The folder of an account's profile, usually the account's name, reads
 /// `<user>`.
 pub fn path(value: &Path) -> String {
-    let own = std::env::var_os("USERPROFILE").map(std::path::PathBuf::from);
+    let home_var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    let own = std::env::var_os(home_var).map(std::path::PathBuf::from);
     let value = without_account(value, own.as_deref());
     let value = value.to_string_lossy();
     let mut bounded: String = value.chars().take(2048).collect();
@@ -170,9 +171,38 @@ pub fn path(value: &Path) -> String {
     serde_json::to_string(&bounded).expect("serialize diagnostic path")
 }
 
+/// Redact account names in native home directories, including relocated profiles.
+#[cfg(unix)]
+pub fn without_account<'a>(value: &'a Path, own: Option<&Path>) -> Cow<'a, Path> {
+    for base in [Path::new("/home"), Path::new("/var/home")] {
+        if let Ok(tail) = value.strip_prefix(base) {
+            let mut components = tail.components();
+            if matches!(components.next(), Some(std::path::Component::Normal(_))) {
+                let mut redacted = base.join("<user>");
+                if !components.as_path().as_os_str().is_empty() {
+                    redacted.push(components.as_path());
+                }
+                return Cow::Owned(redacted);
+            }
+        }
+    }
+    if let Some(home) = own.filter(|p| p.is_absolute() && p.file_name().is_some())
+        && let Some(base) = home.parent()
+        && let Ok(tail) = value.strip_prefix(home)
+    {
+        return Cow::Owned(if tail.as_os_str().is_empty() {
+            base.join("<user>")
+        } else {
+            base.join("<user>").join(tail)
+        });
+    }
+    Cow::Borrowed(value)
+}
+
 /// `value` with an account's profile folder named `<user>`: any folder right
 /// under `Users` on a drive or share but the shared ones, and `own` (this
 /// account's profile, which can have been moved elsewhere) wherever it is.
+#[cfg(not(unix))]
 pub fn without_account<'a>(value: &'a Path, own: Option<&Path>) -> Cow<'a, Path> {
     use std::path::{Component, PathBuf};
     const SHARED: [&str; 4] = ["Public", "Default", "Default User", "All Users"];
@@ -584,6 +614,11 @@ mod tests {
         );
         assert!(!logged.contains('\n'));
         let long = path(Path::new(&"a".repeat(3000)));
+        #[cfg(unix)]
+        assert!(
+            path(Path::new("/var/home/Someone/.config/argus")).contains("/var/home/<user>/.config")
+        );
+        #[cfg(windows)]
         assert!(
             path(Path::new(
                 r"C:\Users\Someone\AppData\Local\dev.argus.taskmanager\updates"
@@ -599,6 +634,31 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn native_profile_folders_are_logged_without_the_account_name() {
+        let own = Some(Path::new("/data/profiles/Alice"));
+        for (input, expected) in [
+            ("/home/alice/settings", "/home/<user>/settings"),
+            ("/var/home/alice/settings", "/var/home/<user>/settings"),
+            (
+                "/data/profiles/Alice/settings",
+                "/data/profiles/<user>/settings",
+            ),
+            (
+                "/data/profiles/alice/settings",
+                "/data/profiles/alice/settings",
+            ),
+            ("home/alice/settings", "home/alice/settings"),
+        ] {
+            assert_eq!(
+                without_account(Path::new(input), own).as_ref(),
+                Path::new(expected)
+            );
+        }
+    }
+
+    #[cfg(windows)]
     #[test]
     fn profile_folders_are_logged_without_the_account_name() {
         let shown = |value: &str, own: Option<&str>| {
@@ -651,7 +711,7 @@ mod tests {
             assert!(output.contains(&format!("0x{value:08x}")));
             assert!(output.contains(&format!("code={value}")));
         }
-        assert!(io(&std::io::Error::from_raw_os_error(5)).contains("PermissionDenied"));
+        assert!(io(&std::io::ErrorKind::PermissionDenied.into()).contains("PermissionDenied"));
         assert!(
             !error_chain(&std::io::Error::other("C:/private --token secret")).contains("secret")
         );

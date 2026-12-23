@@ -35,7 +35,13 @@ fn lock_directory(dir: &Path) -> io::Result<fs::File> {
         .custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0)
         .open(path)
 }
-#[cfg(not(windows))]
+#[cfg(unix)]
+fn lock_directory(dir: &Path) -> io::Result<fs::File> {
+    let lease = fs::File::open(dir)?;
+    lease.try_lock()?;
+    Ok(lease)
+}
+#[cfg(not(any(windows, unix)))]
 fn lock_directory(_dir: &Path) -> io::Result<fs::File> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
@@ -162,6 +168,33 @@ pub fn maintain_at(
     Ok(())
 }
 
+/// Keep a detached watch writer's file until its last descriptor closes.
+pub(super) fn remove_record(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    let _guard = if path.file_name().is_some_and(|name| {
+        name == watch::FILE_NAME
+            || name == watch::LEGACY_FILE_NAME
+            || name == watch::UPGRADE_TMP_NAME
+    }) {
+        let mut options = OpenOptions::new();
+        options.read(true);
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        }
+        let file = options.open(path)?;
+        if !file.metadata()?.is_file() {
+            return Err(invalid());
+        }
+        file.try_lock()?;
+        Some(file)
+    } else {
+        None
+    };
+    fs::remove_file(path)
+}
+
 pub(super) fn remove_if_exists(path: &Path) -> io::Result<()> {
     #[cfg(test)]
     if let Some(res) = test_files::remove(path) {
@@ -171,7 +204,7 @@ pub(super) fn remove_if_exists(path: &Path) -> io::Result<()> {
     if take_test_delete_without_posix_semantics(path) {
         return delete_without_posix_semantics(path);
     }
-    match fs::remove_file(path) {
+    match remove_record(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         result => result,
     }
@@ -281,7 +314,31 @@ pub(super) fn rename_file(source: &Path, destination: &Path, mode: RenameMode) -
         unsafe { MoveFileExW(PCWSTR(a.as_ptr()), PCWSTR(b.as_ptr()), flags) }
             .map_err(io::Error::other)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        use std::{ffi::CString, os::unix::ffi::OsStrExt};
+        if matches!(mode, RenameMode::Replace) {
+            return fs::rename(source, destination);
+        }
+        let src = CString::new(source.as_os_str().as_bytes())?;
+        let dst = CString::new(destination.as_os_str().as_bytes())?;
+        // RENAME_NOREPLACE works for directories as well as regular files.
+        let result = unsafe {
+            libc::renameat2(
+                libc::AT_FDCWD,
+                src.as_ptr(),
+                libc::AT_FDCWD,
+                dst.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         match mode {
             RenameMode::Exclusive => {

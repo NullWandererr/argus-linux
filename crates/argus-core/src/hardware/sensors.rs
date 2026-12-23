@@ -1087,7 +1087,7 @@ mod tests {
         cpu.cores = 2;
         cpu.threads[2].core = 1;
         let mut hw = Hardware {
-            cpu: Arc::new(cpu),
+            cpu: cpu.into(),
             core_mhz: vec![4200, 0, 0],
             cpu_sensors: Some(CpuSensors {
                 cores: vec![

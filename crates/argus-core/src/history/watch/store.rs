@@ -52,7 +52,7 @@ use super::{
         canonicalize_compact_point,
     },
 };
-use crate::history::quant::crc32c;
+use crate::history::{maintenance::remove_record, quant::crc32c};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::VecDeque,
@@ -62,15 +62,31 @@ use std::{
     sync::Arc,
 };
 
+fn writer_busy(error: &std::io::Error) -> bool {
+    if cfg!(windows) {
+        error.raw_os_error() == Some(32)
+    } else {
+        error.kind() == std::io::ErrorKind::WouldBlock
+    }
+}
+
 fn open_with_share(opts: &mut OpenOptions, mode: u32, path: &Path) -> std::io::Result<File> {
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
         opts.share_mode(mode);
     }
-    #[cfg(not(windows))]
-    let _ = mode;
-    opts.open(path)
+    let file = opts.open(path)?;
+    #[cfg(unix)]
+    if mode == 1 {
+        use std::os::unix::fs::MetadataExt;
+        file.try_lock()?;
+        // A concurrent delete can win between open and lock.
+        if file.metadata()?.nlink() == 0 {
+            return Err(std::io::ErrorKind::NotFound.into());
+        }
+    }
+    Ok(file)
 }
 
 pub const FILE_NAME: &str = "program-watch.v2.bin";
@@ -446,11 +462,11 @@ impl Store {
         let v2_path = dir.join(FILE_NAME);
         let v1_path = dir.join(LEGACY_FILE_NAME);
         let tmp_path = dir.join(UPGRADE_TMP_NAME);
-        let _ = std::fs::remove_file(&tmp_path);
+        let _ = remove_record(&tmp_path);
 
         if v2_path.try_exists().map_err(|_| WatchError::Storage)? {
             let store = Self::open_locked(&v2_path, now)?;
-            let _ = std::fs::remove_file(&v1_path);
+            let _ = remove_record(&v1_path);
             return Ok(Some(store));
         }
         if !v1_path.try_exists().map_err(|_| WatchError::Storage)? {
@@ -460,7 +476,7 @@ impl Store {
         let legacy = Self::parse_legacy_v1(&mut v1_file)?;
         drop(v1_file);
         let legacy_damaged = Self::upgrade_legacy_to_path(legacy, &v2_path, now)?;
-        let _ = std::fs::remove_file(&v1_path);
+        let _ = remove_record(&v1_path);
         let mut store = Self::open_locked(&v2_path, now)?;
         store.damaged |= legacy_damaged;
         Ok(Some(store))
@@ -527,7 +543,7 @@ impl Store {
     pub(super) fn delete_saved_dir(dir: &Path) -> Result<(), WatchError> {
         let _guard = OPEN.lock().unwrap_or_else(|e| e.into_inner());
         for name in [UPGRADE_TMP_NAME, FILE_NAME, LEGACY_FILE_NAME] {
-            match std::fs::remove_file(dir.join(name)) {
+            match remove_record(&dir.join(name)) {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(_) => return Err(WatchError::Storage),
@@ -540,7 +556,7 @@ impl Store {
         let _guard = OPEN.lock().unwrap_or_else(|e| e.into_inner());
         let v2_path = dir.join(FILE_NAME);
         let v1_path = dir.join(LEGACY_FILE_NAME);
-        let _ = std::fs::remove_file(dir.join(UPGRADE_TMP_NAME));
+        let _ = remove_record(&dir.join(UPGRADE_TMP_NAME));
         if v2_path.try_exists().unwrap_or(false) {
             let cutoff = now.saturating_sub(RETENTION_MS);
             return match Self::open_writer(&v2_path) {
@@ -549,24 +565,24 @@ impl Store {
                         Self::finish_open_v2(file, v2_path.clone(), parsed, now, false)
                             .map(drop)
                             .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidData))?;
-                        let _ = std::fs::remove_file(&v1_path);
+                        let _ = remove_record(&v1_path);
                         Ok(())
                     }
                     Ok(AnyParsed::LegacyV1(legacy)) => {
                         drop(file);
                         Self::upgrade_legacy_to_path(legacy, &v2_path, now)
                             .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidData))?;
-                        let _ = std::fs::remove_file(&v1_path);
+                        let _ = remove_record(&v1_path);
                         Ok(())
                     }
                     Err(_) => Err(std::io::ErrorKind::InvalidData.into()),
                 },
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                Err(e) if e.raw_os_error() == Some(32) => {
+                Err(e) if writer_busy(&e) => {
                     if v1_path.try_exists().unwrap_or(false)
                         && Self::read_only(&v2_path, now).is_ok()
                     {
-                        let _ = std::fs::remove_file(&v1_path);
+                        let _ = remove_record(&v1_path);
                     }
                     Ok(())
                 }
@@ -580,17 +596,13 @@ impl Store {
                         drop(file);
                         Self::upgrade_legacy_to_path(legacy, &v2_path, now)
                             .map(|_| {
-                                let _ = std::fs::remove_file(&v1_path);
+                                let _ = remove_record(&v1_path);
                             })
                             .map_err(|_| std::io::ErrorKind::InvalidData.into())
                     }
                     Err(_) => Err(std::io::ErrorKind::InvalidData.into()),
                 },
-                Err(e)
-                    if e.kind() == std::io::ErrorKind::NotFound || e.raw_os_error() == Some(32) =>
-                {
-                    Ok(())
-                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound || writer_busy(&e) => Ok(()),
                 Err(e) => Err(e),
             };
         }

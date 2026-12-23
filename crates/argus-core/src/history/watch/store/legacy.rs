@@ -159,7 +159,7 @@ impl Store {
             e.point = canonicalize_compact_point(e.point);
         }
         let tmp_path = dest_path.with_file_name(UPGRADE_TMP_NAME);
-        let _ = std::fs::remove_file(&tmp_path);
+        let _ = super::remove_record(&tmp_path);
         let mut store = Self::create(&tmp_path, legacy.meta)?;
         let write_res = (|| -> Result<(), WatchError> {
             let full = legacy.entries.len() / SEG_POINTS;
@@ -203,11 +203,11 @@ impl Store {
         })();
         drop(store);
         if let Err(e) = write_res {
-            let _ = std::fs::remove_file(&tmp_path);
+            let _ = super::remove_record(&tmp_path);
             return Err(e);
         }
         if rename_file(&tmp_path, dest_path, RenameMode::Replace).is_err() {
-            let _ = std::fs::remove_file(&tmp_path);
+            let _ = super::remove_record(&tmp_path);
             return Err(WatchError::Storage);
         }
         Ok(legacy_damaged)
