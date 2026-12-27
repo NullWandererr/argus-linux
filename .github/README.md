@@ -4,9 +4,9 @@ Argus is a desktop process and performance monitor for Linux. Follow a process a
 
 The app is available in **[14 interface languages](#interface-languages)**, including English and Spanish.
 
-**Private preview · 0.1.0-alpha.1 · Linux x86-64**
+**Preview · 0.1.0-alpha.1 · Installer revision 2 · Linux x86-64**
 
-[Download the preview](https://github.com/NullWandererr/argus-linux/releases/tag/linux-0.1.0-alpha.1) · [Installation](../packaging/linux/README.md) · [Tested hardware](#tested-hardware) · [Contributing](CONTRIBUTING.md)
+[Download the preview](https://github.com/NullWandererr/argus-linux/releases/tag/linux-0.1.0-alpha.1-r2) · [Installation](../packaging/linux/README.md) · [Tested hardware](#tested-hardware) · [Contributing](CONTRIBUTING.md)
 
 ![Argus Linux Processes tab showing five resource charts, a process list and the This PC panel](preview-linux/processes-en.png)
 
@@ -34,24 +34,24 @@ Argus initially follows your session language. To choose another, open **Setting
 
 ## Install on Debian or Bazzite
 
-Download the `.run` installer and its `.run.sha256` file from the [private release](https://github.com/NullWandererr/argus-linux/releases/tag/linux-0.1.0-alpha.1). Open a terminal in the download directory and run:
+Download the `.run` installer and its `.run.sha256` file from the [preview release](https://github.com/NullWandererr/argus-linux/releases/tag/linux-0.1.0-alpha.1-r2). Open a terminal in the download directory and run:
 
 ```sh
-sha256sum -c Argus-Linux-0.1.0-alpha.1-f328aa54-debian-bazzite-x86_64.run.sha256 &&
-  sh ./Argus-Linux-0.1.0-alpha.1-f328aa54-debian-bazzite-x86_64.run
+sha256sum -c Argus-Linux-0.1.0-alpha.1-f328aa54-r2-debian-bazzite-x86_64.run.sha256 &&
+  sh ./Argus-Linux-0.1.0-alpha.1-f328aa54-r2-debian-bazzite-x86_64.run
 ```
 
 The installer requires Python 3 and adds Argus to your application menu for the current user. The [installation guide](../packaging/linux/README.md) also covers updates.
 
 ## Tested hardware
 
-The installer was built from [`f328aa54`](https://github.com/NullWandererr/argus-linux/commit/f328aa54d87dde5d918be47f58bfa287e756f34b).
+The application in installer revision 2 is unchanged from [`f328aa54`](https://github.com/NullWandererr/argus-linux/commit/f328aa54d87dde5d918be47f58bfa287e756f34b).
 
 | Environment | Verified in this preview |
 | --- | --- |
 | Debian 13.8 · KDE · GTX 1060 | Installation, updates and six UI test runs. The X11 window also opened and responded to a tab change with OpenGL when Vulkan was unavailable in an isolated test. |
 | Bazzite 45 · KDE · RTX 3080 | The same installer, six UI test runs and a native Wayland launch. |
-| Hybrid laptop · Radeon 780M and RTX 5060 Laptop | The installed app opened on KDE Wayland. In an isolated X11 session, both GPU charts responded to individual workloads. After suspend, the laptop showed a black screen and needed a restart. Chart updates after resume remain unverified. |
+| Hybrid laptop · Radeon 780M and RTX 5060 Laptop | Both GPU charts responded to separate workloads in X11. After the laptop’s suspend settings were adjusted, both charts also updated in the same KDE Wayland window after two suspend/resume cycles. |
 
 **Memory.** Across four comparable launches of the Processes view on Debian with fresh profiles, average proportional set size (PSS) fell from 264.5 to 219.6 MiB after changes to logo rendering and Vulkan initialization. Longer-running desktop sessions are tracked separately.
 

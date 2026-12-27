@@ -1,4 +1,4 @@
-// Collects the license texts of the third-party code shipped in argus.exe:
+// Collects the license texts of the third-party code shipped in Argus:
 // the Rust crates linked into it and the vendored components.
 // Writes THIRD-PARTY-NOTICES.txt; `--check` only reports whether it is current.
 // Needs the crate sources locally (any build or `cargo fetch` downloads them).
@@ -13,7 +13,7 @@ import { t } from "./lib/console-language.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = "THIRD-PARTY-NOTICES.txt";
-const TARGETS = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"];
+const TARGETS = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc", "x86_64-unknown-linux-gnu"];
 const LICENSE_FILE = /^(licen[cs]e|copying|copyright|notice|unlicense)([-_.].*)?$/i;
 const NOT_TEXT = /\.(rs|toml|json|js|ts|html|py|sh)$/i;
 
@@ -39,7 +39,7 @@ function licenseTexts(dir) {
     .filter(Boolean);
 }
 
-/** Crates linked into argus.exe: normal dependencies across supported Windows targets, without proc macros. */
+/** Crates linked into Argus: normal dependencies across supported targets, without proc macros. */
 function crates() {
   const byId = new Map();
   for (const target of TARGETS) {
