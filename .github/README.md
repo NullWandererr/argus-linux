@@ -1,7 +1,5 @@
 # Argus Linux
 
-**English** · [Español](README.es.md)
-
 Argus is a desktop process and performance monitor for Linux. Follow a process and its children, compare load across logical CPUs, or inspect each GPU on a hybrid laptop. The Linux port adapts the Rust and GPUI interface from [Argus for Windows](https://github.com/Ray-lea/Argus) and reads system metrics from `/proc` and `/sys`.
 
 **Private preview · 0.1.0-alpha.1 · Linux x86-64**
@@ -13,12 +11,12 @@ Argus is a desktop process and performance monitor for Linux. Follow a process a
 ## What you can inspect
 
 - **Processes.** Search for an application, expand its process tree and track CPU and memory use for the group or a single process.
-- **Performance.** Switch between total CPU usage and per-logical-CPU charts. Inspect memory allocation, disk reads and writes, or traffic on an individual network interface.
+- **Performance.** Switch between total CPU usage and a separate chart for each logical CPU. Inspect memory allocation, disk reads and writes, or traffic on an individual network interface.
 - **GPUs.** Select an adapter to see its activity. Additional readings such as dedicated memory, temperature and clock speed depend on the driver.
 - **History, services and startup.** Review earlier samples, inspect systemd services and manage the applications that start with your session.
 
 <details>
-<summary>Performance screenshots: CPU and GPU (Spanish interface)</summary>
+<summary>Performance screenshots: CPU and GPU</summary>
 
 ![CPU view with 24 logical processors on a Ryzen 9 5900X](preview-linux/cpu.png)
 
@@ -51,7 +49,7 @@ The installer was built from [`f328aa54`](https://github.com/NullWandererr/argus
 
 ## Report a bug or contribute
 
-[Report a bug or incorrect reading](https://github.com/NullWandererr/argus-linux/issues/new/choose) in English or Spanish. Include the Argus revision, distribution, the steps you took and what you saw. For a code change, see [Contributing](CONTRIBUTING.md) for build instructions and the checks to run.
+[Report a bug or incorrect reading](https://github.com/NullWandererr/argus-linux/issues/new/choose) in English. Include the Argus revision, distribution, the steps you took and what you saw. For a code change, see [Contributing](CONTRIBUTING.md) for build instructions and the checks to run.
 
 ## Credits and license
 

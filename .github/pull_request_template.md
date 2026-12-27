@@ -1,6 +1,6 @@
 ## Change
 
-<!-- English or Spanish is welcome. Explain the problem and how the change affects someone using Argus. -->
+<!-- In English, explain the problem and how the change affects someone using Argus. -->
 
 ## Verification
 

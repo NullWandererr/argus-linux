@@ -8,7 +8,7 @@
 
 <!-- languages:start · node scripts/lang-bar.mjs -->
 <p align="center">
-  <a href="../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/zh-CN-inactive-dark.svg"><img src="../docs/images/languages/zh-CN-inactive-light.svg" alt="简体中文" height="32"></picture></a>
+  <a href="../README.zh-CN.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/zh-CN-inactive-dark.svg"><img src="../docs/images/languages/zh-CN-inactive-light.svg" alt="简体中文" height="32"></picture></a>
   <a href="README.zh-TW.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/zh-TW-inactive-dark.svg"><img src="../docs/images/languages/zh-TW-inactive-light.svg" alt="繁體中文" height="32"></picture></a>
   <a href="README.en.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/en-inactive-dark.svg"><img src="../docs/images/languages/en-inactive-light.svg" alt="English" height="32"></picture></a>
   <a href="README.es.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/es-inactive-dark.svg"><img src="../docs/images/languages/es-inactive-light.svg" alt="Español" height="32"></picture></a>
@@ -215,7 +215,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 - **코드 관리 및 리뷰(Committers and reviewers)**: [@Ray-lea](https://github.com/Ray-lea), 코드 유지 보수와 외부 기여 리뷰를 담당합니다.
 - **서명 승인(Approvers)**: [@Ray-lea](https://github.com/Ray-lea), 모든 정식 서명 요청을 직접 검토하고 승인합니다.
-- **개인정보 처리방침(Privacy policy)**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). 기본으로 켜져 있는 업데이트 확인, 프록시 대체 연결, 필요 시 PawnIO 다운로드, 사용자 피드백 제출 및 타사 서비스의 데이터 처리를 설명합니다.
+- **개인정보 처리방침(Privacy policy)**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.zh-CN.md#简体中文). 기본으로 켜져 있는 업데이트 확인, 프록시 대체 연결, 필요 시 PawnIO 다운로드, 사용자 피드백 제출 및 타사 서비스의 데이터 처리를 설명합니다.
 
 앱 내 업데이트는 별도의 Minisign 배포 키로 설치 패키지와 버전 번호를 검증하며, Windows Authenticode는 실행 파일의 서명자를 확인하는 데 사용됩니다.
 

@@ -8,7 +8,7 @@
 
 <!-- languages:start · node scripts/lang-bar.mjs -->
 <p align="center">
-  <a href="../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/zh-CN-inactive-dark.svg"><img src="../docs/images/languages/zh-CN-inactive-light.svg" alt="简体中文" height="32"></picture></a>
+  <a href="../README.zh-CN.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/zh-CN-inactive-dark.svg"><img src="../docs/images/languages/zh-CN-inactive-light.svg" alt="简体中文" height="32"></picture></a>
   <a href="README.zh-TW.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/zh-TW-inactive-dark.svg"><img src="../docs/images/languages/zh-TW-inactive-light.svg" alt="繁體中文" height="32"></picture></a>
   <a href="README.en.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/en-inactive-dark.svg"><img src="../docs/images/languages/en-inactive-light.svg" alt="English" height="32"></picture></a>
   <a href="README.es.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/es-inactive-dark.svg"><img src="../docs/images/languages/es-inactive-light.svg" alt="Español" height="32"></picture></a>
@@ -215,7 +215,7 @@ A assinatura de teste já está integrada. Atualmente, os lançamentos oficiais 
 
 - **Responsável pelo código e revisões**: [@Ray-lea](https://github.com/Ray-lea), responsável por manter o código e revisar contribuições externas.
 - **Responsável pelas aprovações**: [@Ray-lea](https://github.com/Ray-lea), responsável por aprovar manualmente cada solicitação de assinatura de produção.
-- **Política de privacidade**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). Descreve a verificação de atualizações ativada por padrão, o uso alternativo de proxies, os downloads sob demanda do PawnIO, comentários voluntários e o tratamento de dados por terceiros.
+- **Política de privacidade**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.zh-CN.md#简体中文). Descreve a verificação de atualizações ativada por padrão, o uso alternativo de proxies, os downloads sob demanda do PawnIO, comentários voluntários e o tratamento de dados por terceiros.
 
 As atualizações integradas usam uma chave de publicação Minisign independente para verificar os instaladores e seus números de versão. O Windows Authenticode identifica o signatário do executável.
 

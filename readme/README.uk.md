@@ -8,7 +8,7 @@
 
 <!-- languages:start · node scripts/lang-bar.mjs -->
 <p align="center">
-  <a href="../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/zh-CN-inactive-dark.svg"><img src="../docs/images/languages/zh-CN-inactive-light.svg" alt="简体中文" height="32"></picture></a>
+  <a href="../README.zh-CN.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/zh-CN-inactive-dark.svg"><img src="../docs/images/languages/zh-CN-inactive-light.svg" alt="简体中文" height="32"></picture></a>
   <a href="README.zh-TW.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/zh-TW-inactive-dark.svg"><img src="../docs/images/languages/zh-TW-inactive-light.svg" alt="繁體中文" height="32"></picture></a>
   <a href="README.en.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/en-inactive-dark.svg"><img src="../docs/images/languages/en-inactive-light.svg" alt="English" height="32"></picture></a>
   <a href="README.es.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/es-inactive-dark.svg"><img src="../docs/images/languages/es-inactive-light.svg" alt="Español" height="32"></picture></a>
@@ -213,7 +213,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 - **Автор комітів і рецензент (Committers and reviewers)**: [@Ray-lea](https://github.com/Ray-lea), супроводжує код і перевіряє зовнішні внески.
 - **Особа, що затверджує підписування (Approvers)**: [@Ray-lea](https://github.com/Ray-lea), вручну підтверджує кожне підписування офіційного випуску.
-- **Політика конфіденційності**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). Описує перевірку оновлень, увімкнену типово, резервні проксі-сервери, завантаження PawnIO за потреби, добровільне надсилання відгуків та обробку даних сторонніми службами.
+- **Політика конфіденційності**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.zh-CN.md#简体中文). Описує перевірку оновлень, увімкнену типово, резервні проксі-сервери, завантаження PawnIO за потреби, добровільне надсилання відгуків та обробку даних сторонніми службами.
 
 Для оновлень усередині програми застосовується окремий ключ випусків Minisign, що перевіряє інсталятори й номери версій. Windows Authenticode використовується для підтвердження видавця виконуваних файлів.
 

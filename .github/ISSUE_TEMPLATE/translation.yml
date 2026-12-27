@@ -4,7 +4,7 @@ labels: ["translation", "needs-triage"]
 body:
   - type: markdown
     attributes:
-      value: You can write in English or Spanish. Puedes escribir en inglés o español.
+      value: Please write your report in English.
   - type: textarea
     id: location
     attributes:

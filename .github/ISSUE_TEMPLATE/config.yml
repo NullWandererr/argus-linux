@@ -5,4 +5,4 @@ contact_links:
     about: Download the Linux installer and verify its checksum.
   - name: Contributing to the preview
     url: https://github.com/NullWandererr/argus-linux/blob/main/.github/CONTRIBUTING.md
-    about: Find instructions for testing, reporting problems and sharing changes in English or Spanish.
+    about: Find instructions for testing, reporting problems and sharing changes.

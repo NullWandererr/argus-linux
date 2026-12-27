@@ -1,8 +1,6 @@
 # Contributing to Argus Linux
 
-**English** · [Español](CONTRIBUTING.es.md)
-
-Bug reports, translation fixes and pull requests are welcome in English or Spanish. Start with the [installation guide](../packaging/linux/README.md) and [tested hardware](README.md#tested-hardware) to see which environments have been checked.
+Please use English for bug reports and pull requests, including proposals to fix a translation. Start with the [installation guide](../packaging/linux/README.md) and [tested hardware](README.md#tested-hardware) to see which environments have been checked.
 
 ## Report a problem
 

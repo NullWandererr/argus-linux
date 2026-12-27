@@ -1,7 +1,5 @@
 # Install Argus Linux on Debian or Bazzite
 
-**English** · [Español](README.es.md)
-
 The same per-user installer has been tested on **Debian 13.8 and Bazzite 45 with KDE Plasma**, on x86-64 hardware. It requires Python 3 and runs without `sudo`.
 
 ## Install

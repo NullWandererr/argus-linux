@@ -8,7 +8,7 @@
 
 <!-- languages:start · node scripts/lang-bar.mjs -->
 <p align="center">
-  <a href="../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/zh-CN-inactive-dark.svg"><img src="../docs/images/languages/zh-CN-inactive-light.svg" alt="简体中文" height="32"></picture></a>
+  <a href="../README.zh-CN.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/zh-CN-inactive-dark.svg"><img src="../docs/images/languages/zh-CN-inactive-light.svg" alt="简体中文" height="32"></picture></a>
   <a href="README.zh-TW.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/zh-TW-inactive-dark.svg"><img src="../docs/images/languages/zh-TW-inactive-light.svg" alt="繁體中文" height="32"></picture></a>
   <a href="README.en.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/en-inactive-dark.svg"><img src="../docs/images/languages/en-inactive-light.svg" alt="English" height="32"></picture></a>
   <a href="README.es.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/es-inactive-dark.svg"><img src="../docs/images/languages/es-inactive-light.svg" alt="Español" height="32"></picture></a>
@@ -211,7 +211,7 @@ Test imzalama entegre edilmiştir; resmî sürümler şu anda Windows Authentico
 
 - **Kod sorumluları ve gözden geçirenler**: [@Ray-lea](https://github.com/Ray-lea), kodun bakımından ve dış katkıların incelenmesinden sorumludur.
 - **Onaylayanlar**: [@Ray-lea](https://github.com/Ray-lea), her üretim imzalama isteğini el ile onaylamaktan sorumludur.
-- **Gizlilik politikası**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). Varsayılan olarak etkin güncelleme denetimlerini, proxy yedeğini, isteğe bağlı PawnIO indirmelerini, gönüllü geri bildirimi ve üçüncü taraf veri işlemeyi kapsar.
+- **Gizlilik politikası**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.zh-CN.md#简体中文). Varsayılan olarak etkin güncelleme denetimlerini, proxy yedeğini, isteğe bağlı PawnIO indirmelerini, gönüllü geri bildirimi ve üçüncü taraf veri işlemeyi kapsar.
 
 Uygulama içi güncellemeler, yükleyicileri ve sürüm numaralarını doğrulamak için ayrı bir Minisign sürüm anahtarı kullanır; Windows Authenticode ise bir yürütülebilir dosyanın imzalayıcısını tanımlar.
 
