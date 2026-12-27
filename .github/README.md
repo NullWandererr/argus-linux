@@ -6,7 +6,7 @@ Argus muestra qué aplicaciones consumen recursos y cómo cambia su actividad en
 
 [Descargar la alfa privada](https://github.com/NullWandererr/argus-linux/releases/tag/linux-0.1.0-alpha.1) · [Instalar](../packaging/linux/README.md) · [Equipos probados](#estado-de-las-pruebas) · [Cómo colaborar](CONTRIBUTING.md)
 
-![Rendimiento de CPU en Argus Linux con una gráfica por cada uno de los 24 procesadores lógicos de un Ryzen 9 5900X](preview-linux/cpu.png)
+![Ventana principal de Argus Linux en la pestaña Procesos, con las cinco tarjetas de recursos, la lista de procesos y el panel Este PC](preview-linux/procesos.png)
 
 ## Qué puedes ver
 
@@ -16,7 +16,9 @@ Argus muestra qué aplicaciones consumen recursos y cómo cambia su actividad en
 - **Historial, servicios e inicio.** Consulta muestras anteriores, revisa servicios de systemd y gestiona las aplicaciones que arrancan con tu sesión.
 
 <details>
-<summary>Ver la pantalla de GPU en Linux</summary>
+<summary>Ver capturas de Rendimiento: CPU y GPU</summary>
+
+![Rendimiento de CPU en Argus Linux con una gráfica por cada uno de los 24 procesadores lógicos de un Ryzen 9 5900X](preview-linux/cpu.png)
 
 ![Rendimiento de una GeForce RTX 3080 con memoria dedicada, temperatura, frecuencia y detalles del controlador](preview-linux/gpu.png)
 
