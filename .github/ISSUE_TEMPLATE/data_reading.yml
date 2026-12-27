@@ -1,26 +1,29 @@
-name: Lectura incorrecta
-description: Una métrica de CPU, memoria, disco, red o GPU parece incorrecta.
+name: Incorrect resource reading
+description: Report a CPU, memory, disk, network or GPU reading that appears incorrect.
 labels: ["bug", "needs-triage"]
 type: Bug
 body:
+  - type: markdown
+    attributes:
+      value: You can write in English or Spanish. Puedes escribir en inglés o español.
   - type: textarea
     id: reading
     attributes:
-      label: Lectura observada
-      description: Incluye el valor, la unidad, la vista y el dispositivo.
+      label: Observed reading
+      description: Include the value, unit, view and device.
     validations:
       required: true
   - type: textarea
     id: hardware
     attributes:
-      label: Equipo y versión
-      description: Indica la revisión de Argus, distribución y controlador relevante.
+      label: Hardware and software
+      description: Give the Argus revision, distribution and relevant driver.
     validations:
       required: true
   - type: textarea
     id: comparison
     attributes:
-      label: Referencia de comparación
-      description: Si contrastaste la lectura con otra herramienta, indica cuál y durante cuánto tiempo.
+      label: Reference measurement
+      description: If you checked with another tool, give its name and the sampling interval.
     validations:
       required: false

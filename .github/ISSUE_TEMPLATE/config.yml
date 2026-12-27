@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Guía de instalación y actualización
+  - name: Installation and updates
     url: https://github.com/NullWandererr/argus-linux/blob/main/packaging/linux/README.md
-    about: Descarga el instalador de Linux y comprueba su suma.
-  - name: Cómo colaborar en la preview
+    about: Download the Linux installer and verify its checksum.
+  - name: Contributing to the preview
     url: https://github.com/NullWandererr/argus-linux/blob/main/.github/CONTRIBUTING.md
-    about: Consulta cómo documentar y probar un cambio en el port.
+    about: Find instructions for testing, reporting problems and sharing changes in English or Spanish.

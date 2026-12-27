@@ -1,11 +1,11 @@
-## Cambio
+## Change
 
-<!-- Explica el problema, qué has cambiado y cómo afecta a quien usa Argus. -->
+<!-- English or Spanish is welcome. Explain the problem and how the change affects someone using Argus. -->
 
-## Comprobaciones
+## Verification
 
-<!-- Indica distribución, revisión, pasos y resultado. Para cambios de interfaz añade una captura de Argus. Para cambios de rendimiento indica las condiciones y compara las dos revisiones. -->
+<!-- Include the distribution, revision, steps and result. For UI changes, attach a screenshot. For performance changes, give the conditions and compare both revisions. -->
 
-## Pendiente de verificar
+## Still to verify
 
-<!-- Señala cualquier equipo, controlador o situación que todavía requiera una prueba. -->
+<!-- List any hardware, driver or scenario that still needs a test. -->

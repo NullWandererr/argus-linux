@@ -1,19 +1,22 @@
-name: Propuesta de mejora
-description: Describe un caso de uso y el cambio que te ayudaría a resolverlo.
+name: Feature request
+description: Describe a task and the change that would help you complete it.
 labels: ["enhancement", "needs-triage"]
 type: Feature
 body:
+  - type: markdown
+    attributes:
+      value: You can write in English or Spanish. Puedes escribir en inglés o español.
   - type: textarea
     id: problem
     attributes:
-      label: Qué quieres hacer
-      description: Explica la tarea y en qué punto se complica.
+      label: What are you trying to do?
+      description: Describe the task and where you ran into difficulty.
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Qué cambio propones
-      description: Describe cómo debería funcionar en el escritorio Linux.
+      label: Proposed change
+      description: How should this work on the Linux desktop?
     validations:
       required: true

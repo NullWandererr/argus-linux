@@ -1,25 +1,28 @@
-name: Texto de la interfaz
-description: Señala un texto incorrecto, truncado o difícil de entender.
+name: Interface wording
+description: Report an incorrect, clipped or unclear label or message.
 labels: ["translation", "needs-triage"]
 body:
+  - type: markdown
+    attributes:
+      value: You can write in English or Spanish. Puedes escribir en inglés o español.
   - type: textarea
     id: location
     attributes:
-      label: Dónde aparece
-      description: Indica la página, el control, el idioma y la revisión de Argus.
+      label: Where did you see it?
+      description: Include the page, control, interface language and Argus revision.
     validations:
       required: true
   - type: textarea
     id: current
     attributes:
-      label: Texto actual
-      description: Copia el texto tal como se muestra en pantalla.
+      label: Current wording
+      description: Quote the text as it appears in the application.
     validations:
       required: true
   - type: textarea
     id: suggestion
     attributes:
-      label: Texto propuesto
-      description: Explica qué expresión resultaría más clara.
+      label: Suggested wording
+      description: What would be clearer?
     validations:
       required: false

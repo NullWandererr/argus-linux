@@ -1,26 +1,29 @@
-name: Fallo de la aplicación
-description: Un control, una vista o una acción no funciona como esperabas.
+name: Application bug
+description: Report a control, view or action that behaves unexpectedly.
 labels: ["bug", "needs-triage"]
 type: Bug
 body:
+  - type: markdown
+    attributes:
+      value: You can write in English or Spanish. Puedes escribir en inglés o español.
   - type: textarea
     id: environment
     attributes:
-      label: Entorno
-      description: Revisión de Argus, distribución, entorno de escritorio y sesión X11 o Wayland.
+      label: Environment
+      description: Argus revision, distribution, desktop environment and session type (X11 or Wayland).
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Pasos para reproducirlo
-      description: Indica la pantalla de inicio y las acciones en orden.
+      label: Steps to reproduce
+      description: Start with the page you opened, then list the actions in order.
     validations:
       required: true
   - type: textarea
     id: description
     attributes:
-      label: Resultado
-      description: Describe lo que esperabas y lo que ocurrió.
+      label: Expected and actual result
+      description: What did you expect to see, and what happened?
     validations:
       required: true

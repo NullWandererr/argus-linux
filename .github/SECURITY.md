@@ -1,5 +1,7 @@
-# Comunicar un problema de seguridad
+# Report a security concern
 
-Para un problema de la preview Linux, contacta en privado con **NullWandererr** por el canal por el que recibiste acceso al repositorio. Incluye la revisión de Argus, la distribución, el componente afectado y el impacto observado. Revisa que los archivos que compartas estén libres de contraseñas, tokens y datos de terceros.
+**English** · [Español](SECURITY.es.md)
 
-Si el problema afecta al proyecto original para Windows, sus mantenedores indican el canal de contacto en la [política de seguridad de Ray-lea/Argus](https://github.com/Ray-lea/Argus/security/policy).
+For the Linux preview, contact **NullWandererr** privately through the channel where you received repository access. Include the Argus revision, distribution, affected component and observed impact. Remove passwords, tokens and third-party data from any files you share.
+
+For the upstream Windows edition, use the contact listed in the [Ray-lea/Argus security policy](https://github.com/Ray-lea/Argus/security/policy).

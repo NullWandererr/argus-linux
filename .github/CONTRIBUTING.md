@@ -1,30 +1,28 @@
-# Cómo colaborar en Argus Linux
+# Contributing to Argus Linux
 
-Esta guía corresponde a la preview privada para Debian y Bazzite. El equipo lleva en Obsidian el diario de uso y las pruebas pendientes. Si encuentras un fallo reproducible o quieres proponer un cambio de código, puedes documentarlo aquí.
+**English** · [Español](CONTRIBUTING.es.md)
 
-[Instalar la preview](../packaging/linux/README.md) · [Qué está probado](README.md#estado-de-las-pruebas)
+Bug reports, translation fixes and pull requests are welcome in English or Spanish. Start with the [installation guide](../packaging/linux/README.md) and [tested hardware](README.md#tested-hardware) to see which environments have been checked.
 
-## Comunicar un fallo
+## Report a problem
 
-Abre una incidencia por problema. Indica la revisión de Argus, la distribución, si usas Wayland o X11, la pantalla de la aplicación y los pasos para reproducirlo. Describe qué esperabas ver y qué ocurrió. Para un problema de gráficos, añade el modelo de GPU y si ocurrió después de suspender el equipo.
+[Choose an issue form](https://github.com/NullWandererr/argus-linux/issues/new/choose) and describe one problem per report. Include the Argus revision, your distribution, desktop environment, Wayland or X11 session, and the steps to reproduce it. Explain what you expected and what happened.
 
-Por ejemplo, si una curva deja de actualizarse al reanudar, indica qué GPU tenías seleccionada, si su lectura numérica también se detuvo y si el resto de las curvas continuaron. Una captura recortada a esa tarjeta suele ser suficiente.
+For example, if a GPU chart stops updating after resume, tell us which adapter was selected, whether its numeric reading stopped too, and whether the other charts kept moving. A screenshot cropped to the affected chart is usually enough. For security concerns, use the [private reporting instructions](SECURITY.md).
 
-## Preparar un cambio
+## Submit a change
 
-Abre una rama desde `main` y dedica cada solicitud de cambios a un solo problema. Explica qué parte del monitor cambia y cómo lo comprobaste. Para ajustes de interfaz, adjunta una captura de la ventana de Argus. Para rendimiento, compara ambas revisiones con la misma pestaña, duración y equipo, e indica si estás midiendo RSS o PSS.
+Create a branch from `main` and keep each pull request focused on one change. Describe the effect on someone using Argus, how you tested it, and any hardware you still need help checking. Include a cropped screenshot for UI changes. For performance work, compare both revisions on the same machine and tab over the same interval. Identify the memory metric, such as RSS or PSS.
 
-Usa el formato de mensajes del repositorio, por ejemplo `fix(linux): restore GPU chart after resume`. Si utilizaste asistencia de IA para preparar el cambio, indica el modelo y qué partes verificaste personalmente. Si el cambio afecta a permisos, preferencias o al formato del historial, documenta también la transición desde la versión anterior.
+Use the project's commit format, for example `fix(linux): restore GPU chart after resume`. If you used AI assistance, name the model and describe what you verified yourself. If a change affects permissions, preferences or history formats, explain what happens when someone updates.
 
-### Comprobaciones locales
+### Build and test locally
 
-Necesitas Rust, un compilador C/C++ y las bibliotecas de desarrollo de Fontconfig, FreeType, Wayland, X11 y XKB. Desde la raíz del repositorio puedes compilar el monitor y probar el colector de Linux:
+Install Rust, a C/C++ toolchain, and development packages for Fontconfig, FreeType, Wayland, X11 and XKB. From the repository root:
 
 ```sh
 cargo build --locked -p argus --bin argus
 cargo test --locked -p argus-core --test linux_snapshot
 ```
 
-Para abrir tu compilación en una sesión gráfica, ejecuta `target/debug/argus`. Los [recorridos de interfaz](../tools/linux-probe/) también permiten probar controles y dispositivos en un escritorio virtual. En la solicitud, especifica qué recorridos realizaste y cualquier hardware que quede por comprobar.
-
-Las contribuciones al port se distribuyen bajo la [licencia del proyecto](../LICENSE). Si el hallazgo afecta a la seguridad, consulta [cómo comunicarlo en privado](SECURITY.md).
+Run `target/debug/argus` in a graphical session to open your build. The [Linux UI probes](../tools/linux-probe/) exercise controls and devices in a virtual desktop. Contributions are distributed under the [project license](../LICENSE).

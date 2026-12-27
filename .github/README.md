@@ -1,54 +1,58 @@
 # Argus Linux
 
-Argus muestra qué aplicaciones consumen recursos y cómo cambia su actividad en el escritorio Linux. Puedes seguir un proceso con sus hijos, comparar la carga de cada procesador lógico o ver qué GPU está trabajando en un portátil híbrido. La interfaz en Rust y GPUI parte de [Argus para Windows](https://github.com/Ray-lea/Argus) y recoge las métricas de Linux mediante `/proc` y `/sys`.
+**English** · [Español](README.es.md)
 
-**Preview privada · 0.1.0-alpha.1 · Linux x86-64**
+Argus is a desktop process and performance monitor for Linux. Follow a process and its children, compare load across logical CPUs, or inspect each GPU on a hybrid laptop. The Linux port adapts the Rust and GPUI interface from [Argus for Windows](https://github.com/Ray-lea/Argus) and reads system metrics from `/proc` and `/sys`.
 
-[Descargar la alfa privada](https://github.com/NullWandererr/argus-linux/releases/tag/linux-0.1.0-alpha.1) · [Instalar](../packaging/linux/README.md) · [Equipos probados](#estado-de-las-pruebas) · [Cómo colaborar](CONTRIBUTING.md)
+**Private preview · 0.1.0-alpha.1 · Linux x86-64**
 
-![Ventana principal de Argus Linux en la pestaña Procesos, con las cinco tarjetas de recursos, la lista de procesos y el panel Este PC](preview-linux/procesos.png)
+[Download the preview](https://github.com/NullWandererr/argus-linux/releases/tag/linux-0.1.0-alpha.1) · [Installation](../packaging/linux/README.md) · [Tested hardware](#tested-hardware) · [Contributing](CONTRIBUTING.md)
 
-## Qué puedes ver
+![Argus Linux Processes tab showing five resource charts, a process list and the This PC panel](preview-linux/processes-en.png)
 
-- **Procesos.** Busca una aplicación, expande su árbol y sigue el uso de CPU y memoria del grupo o del proceso seleccionado.
-- **Rendimiento.** Alterna entre el uso total de CPU y sus procesadores lógicos. Memoria muestra su distribución, cada disco tiene sus lecturas y escrituras y cada interfaz de red muestra recepción y envío.
-- **GPU.** Abre la tarjeta de cada adaptador para ver su actividad. Las lecturas de memoria, temperatura y frecuencia dependen de lo que exponga el controlador.
-- **Historial, servicios e inicio.** Consulta muestras anteriores, revisa servicios de systemd y gestiona las aplicaciones que arrancan con tu sesión.
+## What you can inspect
+
+- **Processes.** Search for an application, expand its process tree and track CPU and memory use for the group or a single process.
+- **Performance.** Switch between total CPU usage and per-logical-CPU charts. Inspect memory allocation, disk reads and writes, or traffic on an individual network interface.
+- **GPUs.** Select an adapter to see its activity. Additional readings such as dedicated memory, temperature and clock speed depend on the driver.
+- **History, services and startup.** Review earlier samples, inspect systemd services and manage the applications that start with your session.
 
 <details>
-<summary>Ver capturas de Rendimiento: CPU y GPU</summary>
+<summary>Performance screenshots: CPU and GPU (Spanish interface)</summary>
 
-![Rendimiento de CPU en Argus Linux con una gráfica por cada uno de los 24 procesadores lógicos de un Ryzen 9 5900X](preview-linux/cpu.png)
+![CPU view with 24 logical processors on a Ryzen 9 5900X](preview-linux/cpu.png)
 
-![Rendimiento de una GeForce RTX 3080 con memoria dedicada, temperatura, frecuencia y detalles del controlador](preview-linux/gpu.png)
+![GPU view showing memory use, temperature and clock speed on a GeForce RTX 3080](preview-linux/gpu.png)
 
 </details>
 
-## Instalar en Debian o Bazzite
+## Install on Debian or Bazzite
 
-Descarga el archivo `.run` y su `.run.sha256` de la [entrega privada](https://github.com/NullWandererr/argus-linux/releases/tag/linux-0.1.0-alpha.1). En la carpeta donde guardaste los dos archivos, ejecuta:
+Download the `.run` installer and its `.run.sha256` file from the [private release](https://github.com/NullWandererr/argus-linux/releases/tag/linux-0.1.0-alpha.1). Open a terminal in the download directory and run:
 
 ```sh
 sha256sum -c Argus-Linux-0.1.0-alpha.1-f328aa54-debian-bazzite-x86_64.run.sha256 &&
   sh ./Argus-Linux-0.1.0-alpha.1-f328aa54-debian-bazzite-x86_64.run
 ```
 
-Necesitas Python 3. El instalador funciona con tu usuario y añade **Argus** al menú de aplicaciones. Para actualizar una instalación anterior, cierra Argus, ejecuta el instalador y vuelve a abrirlo. Tus preferencias y tu historial se conservan.
+The installer requires Python 3 and adds Argus to your application menu for the current user. Argus initially follows your session language. Choose **Settings → Language and appearance → Interface language** to change it. The [installation guide](../packaging/linux/README.md) also covers updates.
 
-## Estado de las pruebas
+## Tested hardware
 
-El instalador corresponde a [`f328aa54`](https://github.com/NullWandererr/argus-linux/commit/f328aa54d87dde5d918be47f58bfa287e756f34b). Las capturas muestran la interfaz Linux durante las pruebas de diciembre.
+The installer was built from [`f328aa54`](https://github.com/NullWandererr/argus-linux/commit/f328aa54d87dde5d918be47f58bfa287e756f34b).
 
-| Entorno | Qué se ha comprobado |
+| Environment | Verified in this preview |
 | --- | --- |
-| Debian 13.8 · KDE · GTX 1060 | Instalación, actualización y seis recorridos de interfaz. Apertura en X11 y cambio de pestaña con OpenGL al retirar Vulkan en una prueba aislada. |
-| Bazzite 45 · KDE · RTX 3080 | El mismo instalador, seis recorridos de interfaz y apertura en Wayland. |
-| Portátil híbrido · Radeon 780M y RTX 5060 Laptop | Alfa instalada. KDE abrió la ventana en Wayland y se verificó que el proceso ejecutaba el binario de esta entrega. Linux reconoció ambos adaptadores. Pendiente comprobar las dos gráficas dentro de Argus y repetir la prueba tras suspender. |
+| Debian 13.8 · KDE · GTX 1060 | Installation, updates and six UI test runs. The X11 window also opened and responded to a tab change with OpenGL when Vulkan was unavailable in an isolated test. |
+| Bazzite 45 · KDE · RTX 3080 | The same installer, six UI test runs and a native Wayland launch. |
+| Hybrid laptop · Radeon 780M and RTX 5060 Laptop | KDE opened the installed binary on Wayland and Linux detected both adapters. Checking both charts inside Argus and resuming from suspend are still pending. |
 
-**Memoria.** En cuatro arranques comparables de la vista Procesos en Debian, con perfiles nuevos, la memoria proporcional (PSS) pasó de una media de 264,5 a 219,6 MiB tras ajustar el tamaño del logo y la inicialización de Vulkan. La cifra corresponde a esa prueba de arranque. El seguimiento de uso prolongado se revisará en el balance del 28 de diciembre de 2026.
+**Memory.** Across four comparable launches of the Processes view on Debian with fresh profiles, average proportional set size (PSS) fell from 264.5 to 219.6 MiB after changes to logo rendering and Vulkan initialization. Longer-running desktop sessions are tracked separately.
 
-## Código y créditos
+## Report a bug or contribute
 
-El código del port y el historial de Argus están en este repositorio. Para compilar o repetir las pruebas, consulta las [instrucciones de compilación y prueba en Linux](CONTRIBUTING.md#comprobaciones-locales) y los [recorridos de la interfaz Linux](../tools/linux-probe/). El [README del proyecto original en español](../readme/README.es.md) documenta la edición para Windows.
+[Report a bug or incorrect reading](https://github.com/NullWandererr/argus-linux/issues/new/choose) in English or Spanish. Include the Argus revision, distribution, the steps you took and what you saw. For a code change, see [Contributing](CONTRIBUTING.md) for build instructions and the checks to run.
 
-Proyecto original de **Ray-lea y los colaboradores de Argus**. Adaptación Linux mantenida en esta cuenta por **NullWandererr**. [Licencia AGPL-3.0-or-later](../LICENSE) · [Avisos de terceros](../THIRD-PARTY-NOTICES.txt).
+## Credits and license
+
+Argus was created by **Ray-lea and the Argus contributors**. **NullWandererr** maintains this Linux port. The upstream history is included here, and the [upstream English README](../readme/README.en.md) documents the Windows edition. [AGPL-3.0-or-later license](../LICENSE) · [Third-party notices](../THIRD-PARTY-NOTICES.txt).

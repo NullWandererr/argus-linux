@@ -25,7 +25,7 @@
 </p>
 <!-- languages:end -->
 
-[Argus Linux · Portada en español](.github/README.md) · [Instalación en Debian y Bazzite](packaging/linux/README.md)
+Argus Linux · [English](.github/README.md) · [Español](.github/README.es.md)
 
 <a href="https://argustask.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/website/zh-CN-dark.svg"><img src="docs/images/website/zh-CN-light.svg" alt="官网与在线体验"></picture></a>
 
