@@ -6,7 +6,7 @@ El mismo instalador se ha probado en **Debian 13.8 y Bazzite 45**, ambos con KDE
 
 ## Instalar
 
-1. Guarda en una carpeta vacía el **instalador** (termina en `.run`) y **su suma de verificación** (termina en `.run.sha256`). Si has recibido el instalador de la preview privada, usa esos dos archivos. Cuando se publique, estarán en **Releases → Assets** del repositorio de Argus Linux.
+1. Entra con una cuenta que tenga acceso a la [alfa privada para Debian y Bazzite](https://github.com/NullWandererr/argus-linux/releases/tag/linux-0.1.0-alpha.1). En **Assets**, descarga el instalador `.run` y su archivo `.run.sha256`. Guárdalos juntos en una carpeta vacía.
 2. Abre una terminal en esa carpeta, que debe contener solo los dos archivos de la entrega, y ejecuta:
 
    ```sh
@@ -22,6 +22,4 @@ Cierra Argus si está abierto y repite los pasos de instalación con los dos arc
 
 ## Generar el paquete en GitHub
 
-En la pestaña **Actions** del fork, elige **Package Linux preview**, pulsa **Run workflow** y selecciona la rama que quieres probar. Una ejecución correcta deja el instalador y su suma en el artefacto **Argus-Linux-x86_64**. Si descargas ese ZIP, extráelo y usa el nombre del archivo `.run` que contiene. El flujo compila en Ubuntu y genera un paquete con su propia suma.
-
-El flujo se puede iniciar cuando el archivo del workflow está en la rama predeterminada del fork y GitHub Actions está habilitado.
+El instalador de esta alfa se compiló y se verificó en Debian. GitHub Actions está desactivado en el repositorio privado. El [flujo manual de Linux](../../.github/workflows/package-linux.yml) describe cómo se genera un paquete en Ubuntu. Un paquete generado allí tendría su propia suma y requeriría su propia verificación.
