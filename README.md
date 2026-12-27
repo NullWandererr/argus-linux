@@ -1,6 +1,6 @@
 # Argus Linux
 
-Argus is a desktop process and performance monitor for Linux. Inspect process trees, compare individual CPU cores and track GPU activity on Debian or Bazzite.
+Argus is a desktop process and performance monitor for Linux. Inspect process trees, compare individual CPU cores and track GPU activity on Debian or Bazzite. The app is available in [14 interface languages](.github/README.md#interface-languages), including English and Spanish.
 
 [Explore the Linux preview](.github/README.md) · [Install Argus](packaging/linux/README.md) · [Report a bug](https://github.com/NullWandererr/argus-linux/issues/new/choose) · [Contribute](.github/CONTRIBUTING.md)
 

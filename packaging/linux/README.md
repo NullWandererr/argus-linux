@@ -14,6 +14,10 @@ The same per-user installer has been tested on **Debian 13.8 and Bazzite 45 with
    The installer runs only if the checksum matches. If verification fails, download both files again from the same release.
 3. Open the KDE application menu, search for **Argus** and press **Enter**.
 
+## Choose your display language
+
+The installer includes all [14 interface languages](../../.github/README.md#interface-languages), including English and Spanish. Open **Settings → Language and appearance → Display language** to choose yours.
+
 ## Update
 
 Close Argus and repeat the installation steps with the two files from the new release. Your preferences and history are available when you reopen the application.
