@@ -51,7 +51,7 @@ The installer was built from [`f328aa54`](https://github.com/NullWandererr/argus
 | --- | --- |
 | Debian 13.8 · KDE · GTX 1060 | Installation, updates and six UI test runs. The X11 window also opened and responded to a tab change with OpenGL when Vulkan was unavailable in an isolated test. |
 | Bazzite 45 · KDE · RTX 3080 | The same installer, six UI test runs and a native Wayland launch. |
-| Hybrid laptop · Radeon 780M and RTX 5060 Laptop | KDE opened the installed binary on Wayland and Linux detected both adapters. Checking both charts inside Argus and resuming from suspend are still pending. |
+| Hybrid laptop · Radeon 780M and RTX 5060 Laptop | The installed app opened on KDE Wayland. In an isolated X11 session, both GPU charts responded to individual workloads. After suspend, the laptop showed a black screen and needed a restart. Chart updates after resume remain unverified. |
 
 **Memory.** Across four comparable launches of the Processes view on Debian with fresh profiles, average proportional set size (PSS) fell from 264.5 to 219.6 MiB after changes to logo rendering and Vulkan initialization. Longer-running desktop sessions are tracked separately.
 
