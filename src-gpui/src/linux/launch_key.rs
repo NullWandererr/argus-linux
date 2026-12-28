@@ -8,13 +8,24 @@ const INSTALLED: &str = "dev.argus.taskmanager.linux.desktop";
 const PORTABLE: &str = "dev.argus.taskmanager.linux.appimage.desktop";
 const MARKER: &str = "X-Argus-AppImage-Shortcut=true";
 
+fn launcher_data_home(
+    xdg: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+) -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    xdg.map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| {
+            home.map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .map(|p| p.join(".local/share"))
+        })
+}
+
 /// KDE's _launch action needs a desktop entry even when Argus itself is portable.
 fn appimage_launcher(image: &std::path::Path) -> anyhow::Result<()> {
-    use std::{env, fs, io, io::Write, path::PathBuf};
-    let data = env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+    use std::{env, fs, io, io::Write};
+    let data = launcher_data_home(env::var_os("XDG_DATA_HOME"), env::var_os("HOME"))
         .ok_or_else(|| anyhow::anyhow!("Missing user data directory"))?;
     let dir = data.join("applications");
     let path = dir.join(PORTABLE);
@@ -49,28 +60,11 @@ fn appimage_launcher(image: &std::path::Path) -> anyhow::Result<()> {
     let exec = format!("Exec=\"{}\"", quoted.replace('\\', "\\\\"));
     let entry = match fs::read_to_string(&path) {
         Ok(previous) => {
-            anyhow::ensure!(
-                previous.lines().any(|l| l == MARKER),
-                "Unmanaged desktop entry"
-            );
-            if previous.lines().any(|l| l == exec) {
-                return refresh_link();
-            }
-            // Preserve Plasma's shortcut and desktop-entry settings when the image moves.
-            let updated = previous
-                .lines()
-                .map(|l| {
-                    if l.starts_with("Exec=") {
-                        exec.as_str()
-                    } else {
-                        l
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\n")
-                + "\n";
+            let updated = update_managed_entry(&previous, &exec)?;
             refresh_link()?;
-            super::inventory::atomic_write(&path, updated.as_bytes())?;
+            if updated != previous {
+                super::inventory::atomic_write(&path, updated.as_bytes())?;
+            }
             None
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => Some(format!(
@@ -85,7 +79,8 @@ fn appimage_launcher(image: &std::path::Path) -> anyhow::Result<()> {
         file.write_all(entry.as_bytes())?;
         file.persist_noclobber(&path)?;
     }
-    // Complete registration before asking KGlobalAccel to activate the new entry.
+    // A previous save may have written the entry before its cache refresh failed.
+    // Retry the refresh even when the file already points to the right path.
     anyhow::ensure!(
         std::process::Command::new("kbuildsycoca6")
             .status()?
@@ -94,6 +89,30 @@ fn appimage_launcher(image: &std::path::Path) -> anyhow::Result<()> {
     );
     Ok(())
 }
+// Other desktop action groups can have their own Exec and must be preserved.
+fn update_managed_entry(previous: &str, exec: &str) -> anyhow::Result<String> {
+    let mut main = false;
+    let mut managed = false;
+    let mut updated = String::new();
+    for line in previous.lines() {
+        if line.starts_with('[') && line.ends_with(']') {
+            main = line == "[Desktop Entry]";
+        }
+        if main && line.starts_with("Exec=") {
+            continue;
+        }
+        updated.push_str(line);
+        updated.push('\n');
+        if main && line == MARKER {
+            managed = true;
+            updated.push_str(exec);
+            updated.push('\n');
+        }
+    }
+    anyhow::ensure!(managed, "Unmanaged desktop entry");
+    Ok(updated)
+}
+
 const SHIFT: i32 = 0x0200_0000;
 const CTRL: i32 = 0x0400_0000;
 const ALT: i32 = 0x0800_0000;
@@ -380,6 +399,42 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::{CTRL, ESC, SHIFT, key_code, label, sequence_text};
+
+    #[test]
+    fn launcher_paths_require_an_absolute_user_directory() {
+        use super::launcher_data_home;
+        use std::path::PathBuf;
+        assert_eq!(
+            launcher_data_home(Some("relative".into()), Some("/home/a b".into())),
+            Some(PathBuf::from("/home/a b/.local/share"))
+        );
+        assert_eq!(
+            launcher_data_home(Some("/abs".into()), None),
+            Some(PathBuf::from("/abs"))
+        );
+        for home in ["", "relative"] {
+            assert_eq!(launcher_data_home(None, Some(home.into())), None);
+        }
+    }
+
+    #[test]
+    fn managed_entry_repairs_launch_command_and_preserves_other_groups() {
+        let marker = super::MARKER;
+        let old = format!(
+            "[Desktop Entry]\nExec=old\n{marker}\nX-KDE-Shortcuts=Ctrl+Alt+Home\n[Desktop Action Info]\nExec=info\n"
+        );
+        let target = format!(
+            "[Desktop Entry]\n{marker}\nExec=new\nX-KDE-Shortcuts=Ctrl+Alt+Home\n[Desktop Action Info]\nExec=info\n"
+        );
+        for input in [old, target.replace("Exec=new\n", ""), target.clone()] {
+            assert_eq!(
+                super::update_managed_entry(&input, "Exec=new").unwrap(),
+                target
+            );
+        }
+        let foreign = format!("[Desktop Entry]\nExec=keep\n[Desktop Action Info]\n{marker}\n");
+        assert!(super::update_managed_entry(&foreign, "Exec=new").is_err());
+    }
 
     #[test]
     fn kde_codes_and_padding() {
