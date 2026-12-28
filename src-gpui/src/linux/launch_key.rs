@@ -4,8 +4,74 @@ use argus_core::i18n::text;
 use gpui_kit::*;
 use zbus::blocking::{Connection, Proxy};
 
-const COMPONENT: &str = "dev.argus.taskmanager.linux.desktop";
-const ACTION: [&str; 4] = [COMPONENT, "_launch", "Argus", "Argus"];
+const INSTALLED: &str = "dev.argus.taskmanager.linux.desktop";
+const PORTABLE: &str = "dev.argus.taskmanager.linux.appimage.desktop";
+const MARKER: &str = "X-Argus-AppImage-Shortcut=true";
+
+/// KDE's _launch action needs a desktop entry even when Argus itself is portable.
+fn appimage_launcher(image: &std::path::Path) -> anyhow::Result<()> {
+    use std::{env, fs, io, io::Write, path::PathBuf};
+    let filename = image
+        .to_str()
+        .filter(|s| !s.chars().any(char::is_control))
+        .ok_or_else(|| anyhow::anyhow!("Invalid AppImage path"))?;
+    let data = env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .ok_or_else(|| anyhow::anyhow!("Missing user data directory"))?;
+    let dir = data.join("applications");
+    let path = dir.join(PORTABLE);
+    let mut quoted = filename.replace('%', "%%");
+    for ch in ['\\', '"', '$', '`'] {
+        quoted = quoted.replace(ch, &format!("\\{ch}"));
+    }
+    let exec = format!("Exec=\"{}\"", quoted.replace('\\', "\\\\"));
+    let entry = match fs::read_to_string(&path) {
+        Ok(previous) => {
+            anyhow::ensure!(
+                previous.lines().any(|l| l == MARKER),
+                "Unmanaged desktop entry"
+            );
+            if previous.lines().any(|l| l == exec) {
+                return Ok(());
+            }
+            // Preserve Plasma's shortcut and desktop-entry settings when the image moves.
+            let updated = previous
+                .lines()
+                .map(|l| {
+                    if l.starts_with("Exec=") {
+                        exec.as_str()
+                    } else {
+                        l
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+                + "\n";
+            super::inventory::atomic_write(&path, updated.as_bytes())?;
+            None
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Some(format!(
+            "[Desktop Entry]\nType=Application\nName=Argus Linux (AppImage)\n{exec}\nIcon=utilities-system-monitor\nTerminal=false\nNoDisplay=true\n{MARKER}\n"
+        )),
+        Err(e) => return Err(e.into()),
+    };
+    if let Some(entry) = entry {
+        fs::create_dir_all(&dir)?;
+        let mut file = tempfile::NamedTempFile::new_in(&dir)?;
+        file.write_all(entry.as_bytes())?;
+        file.persist_noclobber(&path)?;
+    }
+    // Complete registration before asking KGlobalAccel to activate the new entry.
+    anyhow::ensure!(
+        std::process::Command::new("kbuildsycoca6")
+            .status()?
+            .success(),
+        "KDE cache refresh failed"
+    );
+    Ok(())
+}
 const SHIFT: i32 = 0x0200_0000;
 const CTRL: i32 = 0x0400_0000;
 const ALT: i32 = 0x0800_0000;
@@ -94,6 +160,11 @@ fn sequence_text(keys: &Sequences) -> String {
 }
 
 fn access(change: Option<(Sequences, i32)>) -> anyhow::Result<(Sequences, Option<String>)> {
+    let image = std::env::var_os("APPIMAGE")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute());
+    let component = if image.is_some() { PORTABLE } else { INSTALLED };
+    let action = [component, "_launch", "Argus", "Argus"];
     let connection = Connection::session()?;
     let kde = Proxy::new(
         &connection,
@@ -101,7 +172,7 @@ fn access(change: Option<(Sequences, i32)>) -> anyhow::Result<(Sequences, Option
         "/kglobalaccel",
         "org.kde.KGlobalAccel",
     )?;
-    let read = || kde.call::<_, _, Sequences>("shortcutKeys", &(ACTION.as_slice(),));
+    let read = || kde.call::<_, _, Sequences>("shortcutKeys", &(action.as_slice(),));
     let before = read()?;
     let Some((expected, code)) = change else {
         return Ok((before, None));
@@ -110,20 +181,23 @@ fn access(change: Option<(Sequences, i32)>) -> anyhow::Result<(Sequences, Option
         return Ok((before, Some(text("settings.hotkey.retry"))));
     }
     let desired = vec![(vec![code, 0, 0, 0],)];
-    let available: bool = kde.call("globalShortcutAvailable", &(&desired[0], COMPONENT))?;
+    let available: bool = kde.call("globalShortcutAvailable", &(&desired[0], component))?;
     if !available {
         return Ok((before, Some(text("settings.hotkey.occupied"))));
     }
+    if let Some(image) = image {
+        appimage_launcher(&image)?;
+    }
     if before.is_empty() {
         // A newly installed desktop entry has no KGlobalAccel action until it is registered.
-        kde.call::<_, _, ()>("doRegister", &(ACTION.as_slice(),))?;
+        kde.call::<_, _, ()>("doRegister", &(action.as_slice(),))?;
     }
     // SetPresent | NoAutoloading activates the launcher immediately in this session.
-    let applied: Sequences = kde.call("setShortcutKeys", &(ACTION.as_slice(), &desired, 6u32))?;
+    let applied: Sequences = kde.call("setShortcutKeys", &(action.as_slice(), &desired, 6u32))?;
     if applied != desired {
         // A competing registration can win between the availability check and the write.
         if read()? == applied {
-            let _: Sequences = kde.call("setShortcutKeys", &(ACTION.as_slice(), before, 6u32))?;
+            let _: Sequences = kde.call("setShortcutKeys", &(action.as_slice(), before, 6u32))?;
         }
         return Ok((read()?, Some(text("settings.hotkey.occupied"))));
     }
