@@ -633,7 +633,7 @@ impl Render for Desktop {
                 )
                 .child(tr!(
                     "settings.about.linuxCredits",
-                    port = "Calvi",
+                    port = "NullWanderer",
                     upstream = "Ray-lea"
                 ))
                 .child(format!(
