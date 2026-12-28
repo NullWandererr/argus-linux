@@ -1,4 +1,4 @@
-name: Package Linux preview
+name: Package Argus Linux
 
 on:
   workflow_dispatch:

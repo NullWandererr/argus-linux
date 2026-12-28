@@ -3,6 +3,6 @@ contact_links:
   - name: Installation and updates
     url: https://github.com/NullWandererr/argus-linux/blob/main/packaging/linux/README.md
     about: Download the Linux installer and verify its checksum.
-  - name: Contributing to the preview
+  - name: Contributing to Argus Linux
     url: https://github.com/NullWandererr/argus-linux/blob/main/.github/CONTRIBUTING.md
     about: Find instructions for testing, reporting problems and sharing changes.
