@@ -11,10 +11,6 @@ const MARKER: &str = "X-Argus-AppImage-Shortcut=true";
 /// KDE's _launch action needs a desktop entry even when Argus itself is portable.
 fn appimage_launcher(image: &std::path::Path) -> anyhow::Result<()> {
     use std::{env, fs, io, io::Write, path::PathBuf};
-    let filename = image
-        .to_str()
-        .filter(|s| !s.chars().any(char::is_control))
-        .ok_or_else(|| anyhow::anyhow!("Invalid AppImage path"))?;
     let data = env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -22,6 +18,30 @@ fn appimage_launcher(image: &std::path::Path) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("Missing user data directory"))?;
     let dir = data.join("applications");
     let path = dir.join(PORTABLE);
+    let link_dir = data.join("argus-linux-appimage");
+    let link = link_dir.join("Argus.AppImage");
+    let filename = link
+        .to_str()
+        .filter(|s| !s.chars().any(char::is_control))
+        .ok_or_else(|| anyhow::anyhow!("Invalid launcher path"))?;
+    let image = fs::canonicalize(image)?;
+    let refresh_link = || -> anyhow::Result<()> {
+        use std::os::unix::fs::symlink;
+        fs::create_dir_all(&link_dir)?;
+        match fs::read_link(&link) {
+            Ok(current) if current == image => return Ok(()),
+            Ok(_) => {
+                // KDE may cache Exec until logout. Keep Exec fixed and switch its target atomically.
+                let staging = tempfile::tempdir_in(&link_dir)?;
+                let next = staging.path().join("next");
+                symlink(&image, &next)?;
+                fs::rename(next, &link)?;
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => symlink(&image, &link)?,
+            Err(e) => return Err(e.into()),
+        }
+        Ok(())
+    };
     let mut quoted = filename.replace('%', "%%");
     for ch in ['\\', '"', '$', '`'] {
         quoted = quoted.replace(ch, &format!("\\{ch}"));
@@ -34,7 +54,7 @@ fn appimage_launcher(image: &std::path::Path) -> anyhow::Result<()> {
                 "Unmanaged desktop entry"
             );
             if previous.lines().any(|l| l == exec) {
-                return Ok(());
+                return refresh_link();
             }
             // Preserve Plasma's shortcut and desktop-entry settings when the image moves.
             let updated = previous
@@ -49,6 +69,7 @@ fn appimage_launcher(image: &std::path::Path) -> anyhow::Result<()> {
                 .collect::<Vec<_>>()
                 .join("\n")
                 + "\n";
+            refresh_link()?;
             super::inventory::atomic_write(&path, updated.as_bytes())?;
             None
         }
@@ -58,6 +79,7 @@ fn appimage_launcher(image: &std::path::Path) -> anyhow::Result<()> {
         Err(e) => return Err(e.into()),
     };
     if let Some(entry) = entry {
+        refresh_link()?;
         fs::create_dir_all(&dir)?;
         let mut file = tempfile::NamedTempFile::new_in(&dir)?;
         file.write_all(entry.as_bytes())?;
