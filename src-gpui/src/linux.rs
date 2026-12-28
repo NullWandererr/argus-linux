@@ -50,6 +50,7 @@ pub fn run() -> anyhow::Result<()> {
     }
     let snapshot = std::env::args().any(|arg| arg == "--snapshot");
     let smoke = std::env::args().any(|arg| arg == "--smoke-test");
+    let app_id = launch_key::window_app_id(!snapshot && !smoke);
     let (raise, requests) = smol::channel::unbounded();
     let _bus = if snapshot || smoke {
         None
@@ -71,11 +72,14 @@ pub fn run() -> anyhow::Result<()> {
     }
 
     let mut collector = LinuxCollector::new()?;
-    let initial = collector.sample()?;
     if snapshot {
-        println!("{}", serde_json::to_string(&initial)?);
+        // CPU usage and I/O rates need two readings from the same collector.
+        collector.sample()?;
+        std::thread::sleep(Duration::from_millis(250));
+        println!("{}", serde_json::to_string(&collector.sample()?)?);
         return Ok(());
     }
+    let initial = collector.sample()?;
 
     let prefs = if smoke {
         preferences::Prefs::default()
@@ -121,7 +125,7 @@ pub fn run() -> anyhow::Result<()> {
                 WindowOptions {
                     window_bounds: Some(WindowBounds::centered(None, size, cx)),
                     window_min_size: Some(size.min(&gpui_kit::size(px(740.), px(470.)))),
-                    app_id: Some("dev.argus.taskmanager.linux".into()),
+                    app_id: Some(app_id.into()),
                     focus: !smoke,
                     ..TitleBar::window_options()
                 },

@@ -27,26 +27,30 @@ with TemporaryDirectory(dir=args.output) as tmp:
     app = stage / "AppDir"
     doc = app / "usr/share/doc/argus"
     binary = app / "usr/bin/argus"
-    icon = app / "usr/share/icons/hicolor/scalable/apps/dev.argus.taskmanager.linux.svg"
-    entry = app / "usr/share/applications/dev.argus.taskmanager.linux.desktop"
+    app_id = "dev.argus.taskmanager.linux.appimage"
+    icon = app / f"usr/share/icons/hicolor/scalable/apps/{app_id}.svg"
+    entry = app / f"usr/share/applications/{app_id}.desktop"
     for folder in (doc, binary.parent, icon.parent, entry.parent):
         folder.mkdir(parents=True)
     with ZipFile(args.installer) as package:
         for member, target in [("argus", binary), ("logo.svg", icon), ("LICENSE", doc / "LICENSE"),
                                ("THIRD-PARTY-NOTICES.txt", doc / "THIRD-PARTY-NOTICES.txt"), ("VERSION", doc / "VERSION")]:
             target.write_bytes(package.read(member))
-    binary.chmod(0o755)
     revision = f"{(doc / 'VERSION').read_text().strip()}-r{args.revision}"
     image = stage / f"Argus-Linux-{revision}-x86_64.AppImage"
     shutil.copyfile(args.runtime_license, doc / "AppImage-runtime-LICENSE")
     entry.write_text("[Desktop Entry]\nType=Application\nName=Argus Linux\nComment=Process and performance monitor\n"
-                     "Exec=argus\nIcon=dev.argus.taskmanager.linux\nTerminal=false\nCategories=System;Monitor;\n"
-                     f"StartupWMClass=dev.argus.taskmanager.linux\nX-AppImage-Version={revision}\n")
+                     f"Exec=argus\nIcon={app_id}\nTerminal=false\nCategories=System;Monitor;\n"
+                     f"StartupWMClass={app_id}\nX-AppImage-Version={revision}\n")
     subprocess.run(["desktop-file-validate", entry], check=True)
+    # The source tree is private to this build. Normalize permissions inside
+    # the image independently of the packaging user's umask.
+    for path in [app, *app.rglob("*")]:
+        path.chmod(0o755 if path.is_dir() or path == binary else 0o644)
     for name, target in [("AppRun", binary), (icon.name, icon), (".DirIcon", icon), (entry.name, entry)]:
         (app / name).symlink_to(target.relative_to(app))
     squash = stage / "filesystem"
-    subprocess.run(["mksquashfs", app, squash, "-noappend", "-comp", "zstd", "-all-root",
+    subprocess.run(["mksquashfs", app, squash, "-noappend", "-comp", "zstd", "-all-root", "-no-xattrs",
                     "-mkfs-time", "0", "-all-time", "0", "-no-progress", "-processors", "2"], check=True)
     feed = f"zsync|{repo}/latest/download/{index}".encode("ascii")
     sections = subprocess.check_output(["objdump", "-h", args.runtime], text=True)

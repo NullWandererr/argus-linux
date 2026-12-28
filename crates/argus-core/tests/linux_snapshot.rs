@@ -62,8 +62,11 @@ fn samples_real_linux_processes_and_memory() {
     assert!(after.system.mem_total > 0 && after.system.logical_cpus > 0);
     assert!(after.system.mem_used <= after.system.mem_total);
     assert_eq!(after.seq, before.seq + 1);
-    assert_eq!(after.system.cores.len(), after.system.logical_cpus as usize);
-    assert!(after.system.cores.iter().any(Option::is_some));
+    // Offline CPU numbers leave gaps; a newly online CPU has no baseline yet.
+    let online = after.system.logical_cpus as usize;
+    let measured = after.system.cores.iter().flatten().count();
+    assert!(after.system.cores.len() >= online);
+    assert!((1..=online).contains(&measured));
     assert!((0. ..=100.).contains(&after.system.cpu));
     let identity = |snapshot: &argus_core::Snapshot| {
         let process = snapshot

@@ -208,6 +208,7 @@ pub struct LinuxCollector {
     processes: HashMap<u32, PreviousProcess>,
     devices: DeviceCounters,
     previous_sample: Option<Instant>,
+    previous_boot_ticks: Option<u64>,
     seq: u64,
 }
 
@@ -221,6 +222,7 @@ impl LinuxCollector {
             processes: HashMap::new(),
             devices: DeviceCounters::new(),
             previous_sample: None,
+            previous_boot_ticks: None,
             seq: 0,
         })
     }
@@ -246,6 +248,17 @@ impl LinuxCollector {
                 _ => None,
             })
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing CPU counters"))?;
+        // Process start times use the boot clock, including time spent suspended.
+        let mut boot_time = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        let uptime = (unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut boot_time) } == 0)
+            .then(|| std::time::Duration::new(boot_time.tv_sec as u64, boot_time.tv_nsec as u32));
+        let boot_ticks = uptime.map(|time| {
+            (time.as_nanos() * u128::from(self.ticks_per_second) / 1_000_000_000) as u64
+        });
+        let previous_boot_ticks = std::mem::replace(&mut self.previous_boot_ticks, boot_ticks);
         let interval = self
             .cpu_total
             .map_or(0, |previous| new_total.total.saturating_sub(previous.total));
@@ -307,9 +320,15 @@ impl LinuxCollector {
                     .ok()
                     .and_then(|groups| flatpak_scope_id(&groups).map(Arc::from)),
             };
-            let cpu = old.map_or(0., |old| {
-                percent(row.ticks.saturating_sub(old.ticks), interval)
-            });
+            let cpu = percent(
+                process_tick_delta(
+                    row.ticks,
+                    row.birth,
+                    old.map(|p| p.ticks),
+                    previous_boot_ticks,
+                ),
+                interval,
+            );
             let rss = row.rss_pages.saturating_mul(self.page_size);
             let disk = fs::read_to_string(dir.join("io"))
                 .ok()
@@ -355,10 +374,7 @@ impl LinuxCollector {
             logical_cpus,
             ..memory(&meminfo)
         };
-        system.uptime_ms = fs::read_to_string(proc.join("uptime"))
-            .ok()
-            .and_then(|s| s.split_whitespace().next()?.parse::<f64>().ok())
-            .map_or(0, |seconds| (seconds * 1000.) as u64);
+        system.uptime_ms = uptime.map_or(0, |time| time.as_millis() as u64);
         system.finish_with_processes(None, None, &processes);
         self.seq += 1;
         let hardware = self.devices.sample(elapsed, &mut processes);
@@ -387,6 +403,15 @@ fn system_value(name: libc::c_int) -> io::Result<u64> {
         Ok(value as u64)
     } else {
         Err(io::Error::last_os_error())
+    }
+}
+
+fn process_tick_delta(ticks: u64, birth: u64, old: Option<u64>, since: Option<u64>) -> u64 {
+    match old {
+        Some(previous) => ticks.saturating_sub(previous),
+        // A birth in the same clock tick as the baseline has ambiguous ordering.
+        None if since.is_some_and(|baseline| birth > baseline) => ticks,
+        None => 0,
     }
 }
 
@@ -426,7 +451,16 @@ fn memory(data: &str) -> SystemStats {
 
 #[cfg(test)]
 mod tests {
-    use super::{CpuTime, ProcessStat};
+    use super::{CpuTime, ProcessStat, process_tick_delta};
+
+    #[test]
+    fn new_process_counts_only_ticks_known_to_be_in_the_interval() {
+        assert_eq!(process_tick_delta(30, 501, None, Some(500)), 30);
+        assert_eq!(process_tick_delta(30, 500, None, Some(500)), 0);
+        assert_eq!(process_tick_delta(30, 450, None, Some(500)), 0);
+        assert_eq!(process_tick_delta(30, 501, None, None), 0);
+        assert_eq!(process_tick_delta(30, 450, Some(20), Some(500)), 10);
+    }
 
     #[test]
     fn parses_process_names_containing_parentheses() {

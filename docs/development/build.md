@@ -45,7 +45,7 @@ target/debug/argus
 cargo test --locked -p argus-core --test linux_snapshot
 ```
 
-`--snapshot` 输出一次采样供诊断使用；`--smoke-test` 打开预览窗口、等待两次实时更新后退出。
+`--snapshot` 先读取计数器，等待 250 毫秒后再次读取，输出包含 CPU 使用率和 I/O 速率的单条 JSON 诊断记录。`--smoke-test` 打开预览窗口、等待两次实时更新后退出。
 
 从仓库根目录构建快速配置后，可用 [Linux 界面探针](../../tools/linux-probe/run.sh) 在独立的 X11 显示和会话总线上验证界面。探针使用临时设置和启动项。需要 Python 3、python-xlib、Xvfb、xvfb-run、xauth、xdotool 和 dbus-run-session；控件验证还需 PyGObject（Gio）和 gdbus，保存截图需 ImageMagick 7。
 
