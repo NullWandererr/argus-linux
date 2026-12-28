@@ -24,7 +24,7 @@ sha256sum -c ./*.AppImage.sha256 && chmod +x ./*.AppImage && ./*.AppImage
 
 The AppImage runs directly. It shares Argus preferences and history with the per-user installation. It requires glibc 2.39 or newer and desktop graphics libraries. If FUSE is unavailable, run `./Argus-Linux-*.AppImage --appimage-extract-and-run`.
 
-In KDE, choose your shortcut under **Settings → Keyboard shortcuts → Open Argus**. Saving the shortcut creates a launcher pointing to the AppImage. If you move or rename the file, open it in the new location and assign the combination again.
+Open the AppImage once to register its taskbar icon in your profile. In KDE, choose your shortcut under **Settings → Keyboard shortcuts → Open Argus**. If you move or rename the AppImage, open it from its new location to update the launcher.
 
 For updates, close Argus and replace the old image at the same path, or use [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate). With its command-line tool, run `appimageupdatetool -O /path/to/Argus.AppImage` to update in place. The tool fetches the published `.zsync` index automatically.
 

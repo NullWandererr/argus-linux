@@ -27,8 +27,9 @@ with TemporaryDirectory(dir=args.output) as tmp:
     app = stage / "AppDir"
     doc = app / "usr/share/doc/argus"
     binary = app / "usr/bin/argus"
-    icon = app / "usr/share/icons/hicolor/scalable/apps/dev.argus.taskmanager.linux.svg"
-    entry = app / "usr/share/applications/dev.argus.taskmanager.linux.desktop"
+    app_id = "dev.argus.taskmanager.linux.appimage"
+    icon = app / f"usr/share/icons/hicolor/scalable/apps/{app_id}.svg"
+    entry = app / f"usr/share/applications/{app_id}.desktop"
     for folder in (doc, binary.parent, icon.parent, entry.parent):
         folder.mkdir(parents=True)
     with ZipFile(args.installer) as package:
@@ -39,8 +40,8 @@ with TemporaryDirectory(dir=args.output) as tmp:
     image = stage / f"Argus-Linux-{revision}-x86_64.AppImage"
     shutil.copyfile(args.runtime_license, doc / "AppImage-runtime-LICENSE")
     entry.write_text("[Desktop Entry]\nType=Application\nName=Argus Linux\nComment=Process and performance monitor\n"
-                     "Exec=argus\nIcon=dev.argus.taskmanager.linux\nTerminal=false\nCategories=System;Monitor;\n"
-                     f"StartupWMClass=dev.argus.taskmanager.linux\nX-AppImage-Version={revision}\n")
+                     f"Exec=argus\nIcon={app_id}\nTerminal=false\nCategories=System;Monitor;\n"
+                     f"StartupWMClass={app_id}\nX-AppImage-Version={revision}\n")
     subprocess.run(["desktop-file-validate", entry], check=True)
     # The source tree is private to this build. Normalize permissions inside
     # the image independently of the packaging user's umask.
