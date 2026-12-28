@@ -4,9 +4,9 @@ Argus is a desktop process and performance monitor for Linux. Follow a process a
 
 The app is available in **[14 interface languages](#interface-languages)**, including English and Spanish.
 
-**Argus Linux 0.1.0-alpha.1 · Installer revision 2 · Linux x86-64**
+**Argus Linux 0.1.0-alpha.1 · Revision 3 · Linux x86-64**
 
-[Download Argus Linux](https://github.com/NullWandererr/argus-linux/releases/tag/linux-0.1.0-alpha.1-r2) · [Installation](../packaging/linux/README.md) · [Tested hardware](#tested-hardware) · [Contributing](CONTRIBUTING.md)
+[Download Argus Linux](https://github.com/NullWandererr/argus-linux/releases/latest) · [Installation](../packaging/linux/README.md) · [Tested hardware](#tested-hardware) · [Contributing](CONTRIBUTING.md)
 
 ![Argus Linux Processes tab showing five resource charts, a process list and the This PC panel](preview-linux/processes-en.png)
 
@@ -34,18 +34,20 @@ Argus initially follows your session language. To choose another, open **Setting
 
 ## Install on Debian or Bazzite
 
-Download the `.run` installer and its `.run.sha256` file from the [release page](https://github.com/NullWandererr/argus-linux/releases/tag/linux-0.1.0-alpha.1-r2). Open a terminal in the download directory and run:
+For the portable **AppImage**, download it from the [latest release](https://github.com/NullWandererr/argus-linux/releases/latest), make it executable and open it. See [portable use, KDE shortcuts and updates](../packaging/linux/README.md#portable-appimage).
+
+For a menu installation, download the `.run` installer and its `.run.sha256` file from the [release page](https://github.com/NullWandererr/argus-linux/releases/latest). Open a terminal in the download directory and run:
 
 ```sh
-sha256sum -c Argus-Linux-0.1.0-alpha.1-f328aa54-r2-debian-bazzite-x86_64.run.sha256 &&
-  sh ./Argus-Linux-0.1.0-alpha.1-f328aa54-r2-debian-bazzite-x86_64.run
+sha256sum -c Argus-Linux-0.1.0-alpha.1-313e50bf-r3-debian-bazzite-x86_64.run.sha256 &&
+  sh ./Argus-Linux-0.1.0-alpha.1-313e50bf-r3-debian-bazzite-x86_64.run
 ```
 
 The installer requires Python 3 and adds Argus to your application menu for the current user. The [installation guide](../packaging/linux/README.md) also covers updates.
 
 ## Tested hardware
 
-The application in installer revision 2 is unchanged from [`f328aa54`](https://github.com/NullWandererr/argus-linux/commit/f328aa54d87dde5d918be47f58bfa287e756f34b).
+Revision 3 ships the same Argus executable in the AppImage and the user installer. The following table summarizes hardware tested across the Linux preview series.
 
 | Environment | Verified on this hardware |
 | --- | --- |
@@ -59,4 +61,4 @@ The application in installer revision 2 is unchanged from [`f328aa54`](https://g
 
 ## Credits and license
 
-Argus was created by **Ray-lea and the Argus contributors**. **NullWandererr** maintains this Linux port. The upstream history is included here, and the [upstream English README](../readme/README.en.md) documents the Windows edition. [AGPL-3.0-or-later license](../LICENSE) · [Third-party notices](../THIRD-PARTY-NOTICES.txt).
+Argus was created by **Ray-lea and the Argus contributors**. [NullWanderer](https://github.com/NullWandererr) maintains this Linux port. The upstream history is included here, and the [upstream English README](../readme/README.en.md) documents the Windows edition. [AGPL-3.0-or-later license](../LICENSE) · [Third-party notices](../THIRD-PARTY-NOTICES.txt).
