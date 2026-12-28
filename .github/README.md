@@ -47,13 +47,13 @@ The installer requires Python 3 and adds Argus to your application menu for the 
 
 ## Tested hardware
 
-Revision 3 ships the same Argus executable in the AppImage and the user installer. The following table summarizes hardware tested across the Linux preview series.
+Argus Linux is available for x86-64. The same installer works on Debian 13.8 and Bazzite 45 with KDE Plasma.
 
-| Environment | Verified on this hardware |
+| Graphics hardware | Available in Argus |
 | --- | --- |
-| Debian 13.8 · KDE · GTX 1060 | Installation, updates and six UI test runs. The X11 window also opened and responded to a tab change with OpenGL when Vulkan was unavailable in an isolated test. |
-| Bazzite 45 · KDE · RTX 3080 | The same installer, six UI test runs and a native Wayland launch. |
-| Hybrid laptop · Radeon 780M and RTX 5060 Laptop | Both GPU charts responded to separate workloads in X11. After the laptop’s suspend settings were adjusted, both charts also updated in the same KDE Wayland window after two suspend/resume cycles. |
+| GeForce GTX 1060 on Debian | The X11 interface can use OpenGL when Vulkan is unavailable. |
+| GeForce RTX 3080 on Bazzite | GPU monitoring in a native KDE Wayland session. |
+| Radeon 780M and GeForce RTX 5060 Laptop | Select either adapter to see its own activity chart in X11 or KDE Wayland. |
 
 ## Report a bug or contribute
 
