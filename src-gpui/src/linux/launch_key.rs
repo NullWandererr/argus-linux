@@ -181,6 +181,14 @@ fn access(change: Option<(Sequences, i32)>) -> anyhow::Result<(Sequences, Option
         return Ok((before, Some(text("settings.hotkey.retry"))));
     }
     let desired = vec![(vec![code, 0, 0, 0],)];
+    // KDE reports an already assigned sequence as occupied, even for this action.
+    // Reapplying it must still repair the launch path if the AppImage moved.
+    if before == desired {
+        if let Some(image) = image {
+            appimage_launcher(&image)?;
+        }
+        return Ok((before, None));
+    }
     let available: bool = kde.call("globalShortcutAvailable", &(&desired[0], component))?;
     if !available {
         return Ok((before, Some(text("settings.hotkey.occupied"))));
