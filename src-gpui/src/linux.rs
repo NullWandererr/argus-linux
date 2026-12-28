@@ -72,11 +72,14 @@ pub fn run() -> anyhow::Result<()> {
     }
 
     let mut collector = LinuxCollector::new()?;
-    let initial = collector.sample()?;
     if snapshot {
-        println!("{}", serde_json::to_string(&initial)?);
+        // CPU usage and I/O rates need two readings from the same collector.
+        collector.sample()?;
+        std::thread::sleep(Duration::from_millis(250));
+        println!("{}", serde_json::to_string(&collector.sample()?)?);
         return Ok(());
     }
+    let initial = collector.sample()?;
 
     let prefs = if smoke {
         preferences::Prefs::default()
