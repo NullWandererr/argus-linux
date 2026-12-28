@@ -4,7 +4,7 @@ The same per-user installer has been tested on **Debian 13.8 and Bazzite 45 with
 
 ## Install
 
-1. Open the [preview release](https://github.com/NullWandererr/argus-linux/releases/tag/linux-0.1.0-alpha.1-r2). Under **Assets**, download the `.run` installer and its matching `.run.sha256` file into an empty directory.
+1. Open the [release page](https://github.com/NullWandererr/argus-linux/releases/tag/linux-0.1.0-alpha.1-r2). Under **Assets**, download the `.run` installer and its matching `.run.sha256` file into an empty directory.
 2. Open a terminal in that directory and run:
 
    ```sh
@@ -24,6 +24,6 @@ Close Argus and repeat the installation steps with the two files from the new re
 
 ## Package provenance
 
-This preview installer was built and verified on Debian. The [manual Linux packaging workflow](../../.github/workflows/package-linux.yml) describes an Ubuntu build. Its output would have a different checksum and would need to be tested separately.
+The published x86-64 installer was built on Debian and verified on Debian and Bazzite.
 
 Installer revision 2 adds third-party notices for Linux dependencies. It contains the same Argus executable as the first installer for application version `0.1.0-alpha.1`. Reinstalling updates the notices in your per-user installation.

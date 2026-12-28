@@ -1,5 +1,5 @@
 # Report a security concern
 
-For the Linux preview, contact **NullWandererr** privately through the channel where you received repository access. Include the Argus revision, distribution, affected component and observed impact. Remove passwords, tokens and third-party data from any files you share.
+To report a security concern in Argus Linux, [ask the maintainer for a private contact channel](https://github.com/NullWandererr/argus-linux/issues/new?title=Private%20security%20contact). Keep the public request brief and share the technical details privately once you have a contact channel.
 
 For the upstream Windows edition, use the contact listed in the [Ray-lea/Argus security policy](https://github.com/Ray-lea/Argus/security/policy).
