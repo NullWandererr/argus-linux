@@ -4,7 +4,7 @@ The same per-user installer has been tested on **Debian 13.8 and Bazzite 45 with
 
 ## Install
 
-1. Open the [release page](https://github.com/NullWandererr/argus-linux/releases/latest). Under **Assets**, download the `.run` installer and its matching `.run.sha256` file into an empty directory.
+1. Open the [release page](https://github.com/NullWandererr/argus-linux/releases/tag/linux-0.1.0-alpha.1-r2). Under **Assets**, download the `.run` installer and its matching `.run.sha256` file into an empty directory.
 2. Open a terminal in that directory and run:
 
    ```sh
@@ -13,20 +13,6 @@ The same per-user installer has been tested on **Debian 13.8 and Bazzite 45 with
 
    The installer runs only if the checksum matches. If verification fails, download both files again from the same release.
 3. Open the KDE application menu, search for **Argus** and press **Enter**.
-
-## Portable AppImage
-
-Download the x86-64 `.AppImage` and its matching `.AppImage.sha256` from the [latest release](https://github.com/NullWandererr/argus-linux/releases/latest). In an otherwise empty download directory:
-
-```sh
-sha256sum -c ./*.AppImage.sha256 && chmod +x ./*.AppImage && ./*.AppImage
-```
-
-The AppImage runs directly. It shares Argus preferences and history with the per-user installation. It requires glibc 2.39 or newer and desktop graphics libraries. If FUSE is unavailable, run `./Argus-Linux-*.AppImage --appimage-extract-and-run`.
-
-In KDE, choose your shortcut under **Settings → Keyboard shortcuts → Open Argus**. Saving the shortcut creates a launcher pointing to the AppImage. If you move or rename the file, open it in the new location and assign the combination again.
-
-For updates, close Argus and replace the old image at the same path, or use [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate). With its command-line tool, run `appimageupdatetool -O /path/to/Argus.AppImage` to update in place. The tool fetches the published `.zsync` index automatically.
 
 ## Choose your display language
 
@@ -40,10 +26,4 @@ Close Argus and repeat the installation steps with the two files from the new re
 
 The published x86-64 installer was built on Debian and verified on Debian and Bazzite.
 
-Revision 3 of application version `0.1.0-alpha.1` provides the installer and AppImage with the same executable and Linux third-party notices. The AppImage also includes its runtime license.
-
-To reproduce the AppImage from the matching installer, use Python 3, binutils, squashfs-tools, desktop-file-utils and zsync. Use the x86-64 binary and license from the [pinned Type 2 runtime](https://github.com/AppImage/type2-runtime/tree/fedfad51acc2860b2916a1eef32ba4a500ff31ef). The script checks the runtime digest before building.
-
-```sh
-python3 packaging/linux/build-appimage.py ./Argus-Linux-*.run ./runtime-x86_64 ./runtime-LICENSE ./dist --revision 3
-```
+Installer revision 2 adds third-party notices for Linux dependencies. It contains the same Argus executable as the first installer for application version `0.1.0-alpha.1`. Reinstalling updates the notices in your per-user installation.
