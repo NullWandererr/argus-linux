@@ -5,6 +5,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::Arc,
+    time::Instant,
 };
 
 use crate::hardware::{
@@ -50,6 +51,8 @@ pub(super) struct DeviceCounters {
     sensors: CpuReadings,
     disks: HashMap<String, DiskCounters>,
     net: HashMap<String, Transfer>,
+    disks_at: Option<Instant>,
+    net_at: Option<Instant>,
 }
 
 impl DeviceCounters {
@@ -69,17 +72,20 @@ impl DeviceCounters {
             sensors: CpuReadings::discover(),
             disks: HashMap::new(),
             net: HashMap::new(),
+            disks_at: None,
+            net_at: None,
         }
     }
 
-    pub(super) fn sample(
-        &mut self,
-        elapsed: Option<f64>,
-        processes: &mut [crate::ProcessRow],
-    ) -> Hardware {
+    pub(super) fn sample(&mut self, processes: &mut [crate::ProcessRow]) -> Hardware {
         let mut disks = Vec::new();
         let mut next_disks = HashMap::new();
         if let Ok(data) = fs::read_to_string("/proc/diskstats") {
+            let now = Instant::now();
+            let elapsed = self
+                .disks_at
+                .replace(now)
+                .map(|old| (now - old).as_secs_f64());
             for line in data.lines() {
                 let Some((name, counters)) = disk_line(line) else {
                     continue;
@@ -116,6 +122,11 @@ impl DeviceCounters {
         let mut nics = Vec::new();
         let mut next_net = HashMap::new();
         if let Ok(data) = fs::read_to_string("/proc/net/dev") {
+            let now = Instant::now();
+            let elapsed = self
+                .net_at
+                .replace(now)
+                .map(|old| (now - old).as_secs_f64());
             for (name, counts) in data.lines().filter_map(network_line) {
                 if name == "lo" {
                     continue;
@@ -155,7 +166,7 @@ impl DeviceCounters {
             gpus: gpu_usage(processes),
             ..Hardware::default()
         };
-        self.sensors.sample(&mut hw, elapsed);
+        self.sensors.sample(&mut hw);
         hw
     }
 }
@@ -166,7 +177,7 @@ struct CpuReadings {
     package_temp: Vec<PathBuf>,
     control_temp: Vec<PathBuf>,
     socket_energy: Vec<PathBuf>,
-    last_energy: Option<u64>,
+    last_energy: Option<(u64, Instant)>,
 }
 
 impl CpuReadings {
@@ -210,7 +221,7 @@ impl CpuReadings {
         inputs
     }
 
-    fn sample(&mut self, hw: &mut Hardware, elapsed: Option<f64>) {
+    fn sample(&mut self, hw: &mut Hardware) {
         use crate::hardware::{CpuSensors, SensorState};
         let read = |p: &PathBuf| fs::read_to_string(p).ok();
         let mut khz = self
@@ -246,14 +257,17 @@ impl CpuReadings {
                 .iter()
                 .map(|p| read(p)?.trim().parse::<u64>().ok())
                 .sum::<Option<u64>>();
-            if let (Some(now), Some(last), Some(seconds)) =
-                (current, self.last_energy, elapsed.filter(|v| *v > 0.))
-            {
-                hw.power.package = now
-                    .checked_sub(last)
-                    .map(|uj| (uj as f64 / (1_000_000. * seconds)) as f32);
+            let at = Instant::now();
+            let previous =
+                std::mem::replace(&mut self.last_energy, current.map(|value| (value, at)));
+            if let (Some(now), Some((last, before))) = (current, previous) {
+                let seconds = (at - before).as_secs_f64();
+                if seconds > 0. {
+                    hw.power.package = now
+                        .checked_sub(last)
+                        .map(|uj| (uj as f64 / (1_000_000. * seconds)) as f32);
+                }
             }
-            self.last_energy = current;
         }
     }
 }

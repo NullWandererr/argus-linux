@@ -17,8 +17,9 @@ use devices::{DeviceCounters, Transfer};
 
 #[derive(Clone, Copy, Default)]
 struct CpuTime {
-    total: u64,
+    busy: u64,
     idle: u64,
+    iowait: u64,
     kernel: u64,
 }
 
@@ -38,21 +39,25 @@ impl CpuTime {
         Some((
             id,
             Self {
-                total: ticks.iter().sum(),
-                idle: ticks[3] + ticks[4],
+                busy: ticks[0] + ticks[1] + ticks[2] + ticks[5] + ticks[6] + ticks[7],
+                idle: ticks[3],
+                iowait: ticks[4],
                 kernel: ticks[2] + ticks[5] + ticks[6],
             },
         ))
     }
 
-    fn load(self, previous: Self) -> Option<(f32, f32)> {
-        let total = self.total.checked_sub(previous.total)?;
+    fn load(self, previous: Self) -> Option<(f32, f32, u64)> {
+        let busy = self.busy.checked_sub(previous.busy)?;
+        let idle = self.idle.checked_sub(previous.idle)?;
+        // Linux may revise iowait down. It must not cancel work or idle time
+        // observed in the other counters, including the process CPU denominator.
+        let total = busy + idle + self.iowait.saturating_sub(previous.iowait);
         if total == 0 {
             return None;
         }
-        let busy = total.saturating_sub(self.idle.saturating_sub(previous.idle));
         let kernel = self.kernel.saturating_sub(previous.kernel).min(busy);
-        Some((percent(busy, total), percent(kernel, total)))
+        Some((percent(busy, total), percent(kernel, total), total))
     }
 }
 
@@ -197,7 +202,7 @@ struct PreviousProcess {
     ticks: u64,
     path: Option<Arc<str>>,
     flatpak: Option<Arc<str>>,
-    disk: Option<Transfer>,
+    disk: Option<(Transfer, Instant)>,
 }
 
 pub struct LinuxCollector {
@@ -207,7 +212,6 @@ pub struct LinuxCollector {
     cores: BTreeMap<u32, CpuTime>,
     processes: HashMap<u32, PreviousProcess>,
     devices: DeviceCounters,
-    previous_sample: Option<Instant>,
     previous_boot_ticks: Option<u64>,
     seq: u64,
 }
@@ -221,7 +225,6 @@ impl LinuxCollector {
             cores: BTreeMap::new(),
             processes: HashMap::new(),
             devices: DeviceCounters::new(),
-            previous_sample: None,
             previous_boot_ticks: None,
             seq: 0,
         })
@@ -232,11 +235,6 @@ impl LinuxCollector {
         let stat = fs::read_to_string(proc.join("stat"))?;
         let meminfo = fs::read_to_string(proc.join("meminfo"))?;
         let entries = fs::read_dir(proc)?;
-        let started = Instant::now();
-        let elapsed = self
-            .previous_sample
-            .replace(started)
-            .map(|before| started.duration_since(before).as_secs_f64());
         let boot = stat
             .lines()
             .find_map(|line| line.strip_prefix("btime ")?.parse::<u64>().ok())
@@ -259,10 +257,7 @@ impl LinuxCollector {
             (time.as_nanos() * u128::from(self.ticks_per_second) / 1_000_000_000) as u64
         });
         let previous_boot_ticks = std::mem::replace(&mut self.previous_boot_ticks, boot_ticks);
-        let interval = self
-            .cpu_total
-            .map_or(0, |previous| new_total.total.saturating_sub(previous.total));
-        let (cpu, cpu_kernel) = self
+        let (cpu, cpu_kernel, interval) = self
             .cpu_total
             .replace(new_total)
             .and_then(|previous| new_total.load(previous))
@@ -277,7 +272,7 @@ impl LinuxCollector {
         let mut core_load = vec![None; slots];
         let mut core_kernel = vec![None; slots];
         for (&id, time) in &cores {
-            if let Some((busy, kernel)) = self.cores.get(&id).and_then(|old| time.load(*old)) {
+            if let Some((busy, kernel, _)) = self.cores.get(&id).and_then(|old| time.load(*old)) {
                 core_load[id as usize] = Some(busy);
                 core_kernel[id as usize] = Some(kernel);
             }
@@ -332,11 +327,13 @@ impl LinuxCollector {
             let rss = row.rss_pages.saturating_mul(self.page_size);
             let disk = fs::read_to_string(dir.join("io"))
                 .ok()
-                .and_then(|io| Transfer::process(&io));
-            let disk_rate = disk
-                .zip(old.and_then(|previous| previous.disk))
-                .zip(elapsed)
-                .and_then(|((now, before), seconds)| now.rates(before, seconds));
+                .and_then(|io| Transfer::process(&io))
+                .map(|counts| (counts, Instant::now()));
+            let disk_rate = disk.zip(old.and_then(|previous| previous.disk)).and_then(
+                |((now, at), (before, previous_at))| {
+                    now.rates(before, (at - previous_at).as_secs_f64())
+                },
+            );
             processes.push(ProcessRow {
                 pid,
                 end_task_access: row.end_task_access(pid),
@@ -377,7 +374,7 @@ impl LinuxCollector {
         system.uptime_ms = uptime.map_or(0, |time| time.as_millis() as u64);
         system.finish_with_processes(None, None, &processes);
         self.seq += 1;
-        let hardware = self.devices.sample(elapsed, &mut processes);
+        let hardware = self.devices.sample(&mut processes);
         Ok(Snapshot {
             seq: self.seq,
             timestamp: SystemTime::now()
@@ -476,9 +473,16 @@ mod tests {
     }
 
     #[test]
+    fn falling_iowait_does_not_cancel_elapsed_busy_or_idle_ticks() {
+        let (_, before) = CpuTime::parse("cpu  10 0 10 100 30 0 0 0").unwrap();
+        let (_, after) = CpuTime::parse("cpu  25 0 15 120 10 0 0 0").unwrap();
+        assert_eq!(after.load(before), Some((50., 12.5, 40)));
+    }
+
+    #[test]
     fn cpu_usage_uses_counter_deltas_not_guest_ticks() {
         let (_, before) = CpuTime::parse("cpu  10 0 10 100 0 0 0 0 5 0").unwrap();
         let (_, after) = CpuTime::parse("cpu  20 0 20 180 0 0 0 0 8 0").unwrap();
-        assert_eq!(after.load(before), Some((20., 10.)));
+        assert_eq!(after.load(before), Some((20., 10., 100)));
     }
 }
