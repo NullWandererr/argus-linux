@@ -49,7 +49,8 @@ def install():
     desktop = f"""[Desktop Entry]
 Type=Application
 Name=Argus
-Comment=Monitor de procesos y rendimiento
+Comment=Process and performance monitor
+Comment[es]=Monitor de procesos y rendimiento
 Exec="{exe}"
 Icon={icon}
 Terminal=false
@@ -73,7 +74,7 @@ StartupWMClass={APP_ID}
         for name in FILES:
             os.replace(stage / name, folder / name)
         os.replace(stage / "launcher", launcher)
-    return f"Argus Linux {version} instalado. Puedes abrirlo desde el menú de aplicaciones."
+    return f"Argus Linux {version} instalado. Si ya estaba abierto, ciérralo y vuelve a abrirlo desde el menú de aplicaciones."
 
 
 def report(message, error=False):
