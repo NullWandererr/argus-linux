@@ -107,10 +107,42 @@ fn open_bucket(path: &Path) -> io::Result<fs::File> {
     }
     Ok(file)
 }
-pub(super) fn store(samples: smol::channel::Receiver<Sample>) -> io::Result<()> {
-    store_in(&state_dir()?, samples)
+enum HistoryWrite {
+    Record(Sample),
+    Rewind(i64),
 }
-fn store_in(dir: &Path, samples: smol::channel::Receiver<Sample>) -> io::Result<()> {
+
+fn rewind_on_disk(dir: &Path, now: i64) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.extension().is_none_or(|ext| ext != "jsonl") {
+            continue;
+        }
+        let Some(hour) = path
+            .file_stem()
+            .and_then(|s| s.to_str()?.parse::<i64>().ok())
+        else {
+            continue;
+        };
+        if hour > now / HOUR {
+            fs::remove_file(path)?;
+        } else if hour == now / HOUR {
+            let bytes = fs::read(&path)?;
+            let kept: Vec<u8> = bytes
+                .split_inclusive(|&byte| byte == b'\n')
+                .filter(|line| serde_json::from_slice::<Sample>(line).map_or(true, |s| s.at <= now))
+                .flatten()
+                .copied()
+                .collect();
+            if kept.len() != bytes.len() {
+                super::inventory::atomic_write(&path, &kept)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn store_in(dir: &Path, samples: smol::channel::Receiver<HistoryWrite>) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     let lock = OpenOptions::new()
         .create(true)
@@ -123,7 +155,16 @@ fn store_in(dir: &Path, samples: smol::channel::Receiver<Sample>) -> io::Result<
     }
     let mut bucket = -1;
     let mut output = None;
-    while let Ok(s) = samples.recv_blocking() {
+    while let Ok(event) = samples.recv_blocking() {
+        let s = match event {
+            HistoryWrite::Record(sample) => sample,
+            HistoryWrite::Rewind(now) => {
+                output = None;
+                bucket = -1;
+                rewind_on_disk(dir, now)?;
+                continue;
+            }
+        };
         let next = s.at / HOUR;
         if next != bucket {
             for entry in fs::read_dir(dir)?.flatten() {
@@ -154,7 +195,8 @@ pub(super) struct Timeline {
     pub metric: Meter,
     span: i64,
     cursor: Option<i64>,
-    sender: Option<smol::channel::Sender<Sample>>,
+    sender: Option<smol::channel::Sender<HistoryWrite>>,
+    pending_rewind: Option<i64>,
     pub watching: Option<String>,
     pub watch_page: bool,
 }
@@ -163,7 +205,9 @@ impl Timeline {
         let sender = save.then(|| {
             let (tx, rx) = smol::channel::bounded(12);
             std::thread::spawn(move || {
-                let _ = store(rx);
+                if let Ok(dir) = state_dir() {
+                    let _ = store_in(&dir, rx);
+                }
             });
             tx
         });
@@ -175,6 +219,7 @@ impl Timeline {
             span: 300_000,
             cursor: None,
             sender,
+            pending_rewind: None,
         }
     }
     /// The sample the page presents: the chosen moment, or the latest one live.
@@ -198,6 +243,13 @@ impl Timeline {
         }
         while self.samples.back().is_some_and(|p| p.at > now) {
             self.samples.pop_back();
+            self.pending_rewind = Some(self.pending_rewind.map_or(now, |at| at.min(now)));
+        }
+        // Keep the rewind ahead of later writes even if the bounded queue was full.
+        if let (Some(tx), Some(at)) = (&self.sender, self.pending_rewind)
+            && tx.try_send(HistoryWrite::Rewind(at)).is_ok()
+        {
+            self.pending_rewind = None;
         }
         if self
             .cursor
@@ -234,8 +286,10 @@ impl Timeline {
                 self.watching = None;
             }
         }
-        if let Some(tx) = &self.sender {
-            let _ = tx.try_send(sample.clone());
+        if let Some(tx) = &self.sender
+            && self.pending_rewind.is_none()
+        {
+            let _ = tx.try_send(HistoryWrite::Record(sample.clone()));
         }
         self.samples.push_back(sample);
     }
@@ -578,7 +632,7 @@ fn history_row(values: [String; 4], dark: bool, header: bool) -> Div {
 
 #[cfg(test)]
 mod tests {
-    use super::{HOUR, Sample, Timeline, restore_from, store_in};
+    use super::{HOUR, HistoryWrite, Sample, Timeline, restore_from, store_in};
     use argus_core::Snapshot;
     use std::{collections::VecDeque, fs};
 
@@ -640,6 +694,23 @@ mod tests {
     }
 
     #[test]
+    fn restoring_after_a_clock_rewind_matches_live_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = HOUR - 15_000;
+        let (tx, rx) = smol::channel::unbounded();
+        let mut timeline = Timeline::new(VecDeque::new(), false);
+        timeline.sender = Some(tx);
+        for offset in [0, 5_000, 10_000, 20_000, 3_000, 30_000] {
+            timeline.push(&snapshot(base + offset), true);
+        }
+        let live = times(&timeline.samples);
+        drop(timeline);
+        store_in(dir.path(), rx).unwrap();
+        assert_eq!(live, [base, base + 30_000]);
+        assert_eq!(times(&restore_from(dir.path(), base + 30_000)), live);
+    }
+
+    #[test]
     fn samples_written_after_an_interrupted_line_are_restored() {
         let dir = tempfile::tempdir().unwrap();
         let base = 10 * HOUR;
@@ -654,8 +725,10 @@ mod tests {
         fs::write(dir.path().join(format!("{}.jsonl", base / HOUR)), file).unwrap();
 
         let (tx, rx) = smol::channel::unbounded();
-        tx.try_send(sample(base + 5_000)).unwrap();
-        tx.try_send(sample(base + 10_000)).unwrap();
+        tx.try_send(HistoryWrite::Record(sample(base + 5_000)))
+            .unwrap();
+        tx.try_send(HistoryWrite::Record(sample(base + 10_000)))
+            .unwrap();
         drop(tx);
         store_in(dir.path(), rx).unwrap();
 
