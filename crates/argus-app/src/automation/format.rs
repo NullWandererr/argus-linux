@@ -132,6 +132,42 @@ fn dos_spelling(path: &str) -> Cow<'_, str> {
     Cow::Borrowed(path)
 }
 
+// Snapshots can contain Windows paths even when the reader runs on Unix.
+// Only a profile directly below the drive or share's Users folder identifies an account.
+#[cfg(unix)]
+fn windows_profile(path: &str) -> Option<String> {
+    let slash = ['\\', '/'];
+    let tail = if let Some(unc) = path.strip_prefix(r"\\").or_else(|| path.strip_prefix("//")) {
+        let (host, rest) = unc.split_once(slash)?;
+        let (share, tail) = rest.split_once(slash)?;
+        if host.is_empty() || matches!(host, "?" | ".") || share.is_empty() {
+            return None;
+        }
+        tail
+    } else {
+        let drive = path.as_bytes();
+        if !drive.first()?.is_ascii_alphabetic()
+            || drive.get(1) != Some(&b':')
+            || !matches!(drive.get(2), Some(b'/' | b'\\'))
+        {
+            return None;
+        }
+        &path[3..]
+    };
+    let (users, rest) = tail.split_once(slash)?;
+    let name = rest.split(slash).next()?;
+    if !users.eq_ignore_ascii_case("Users")
+        || name.is_empty()
+        || ["Public", "Default", "Default User", "All Users"]
+            .iter()
+            .any(|s| name.eq_ignore_ascii_case(s))
+    {
+        return None;
+    }
+    let start = path.len() - rest.len();
+    Some(format!("{}<user>{}", &path[..start], &rest[name.len()..]))
+}
+
 /// A path with a known folder at its start written as its environment
 /// variable (`%USERPROFILE%\…`): the folder names the user's account.
 /// `folders` pairs each folder with its variable, longest folder first.
@@ -150,6 +186,8 @@ pub fn path(path: &str, folders: &[(String, &'static str)]) -> String {
             return format!("%{variable}%{tail}");
         }
     }
+    #[cfg(unix)]
+    let path = windows_profile(&path).map_or(path, Cow::Owned);
     let redacted = argus_core::diagnostics::without_account(Path::new(path.as_ref()), None);
     let text = redacted.to_string_lossy();
     if let Some(unc) = text.strip_prefix(r"\\").or_else(|| text.strip_prefix("//"))
