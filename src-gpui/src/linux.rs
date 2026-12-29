@@ -43,13 +43,67 @@ impl Render for Shell {
     }
 }
 
+fn session_locale(var: impl Fn(&str) -> Option<String>) -> i18n::Locale {
+    let parse = |value: &str| {
+        let tag = value.split(['.', '@']).next()?;
+        match tag {
+            "C" | "POSIX" => Some(i18n::Locale::EnUs),
+            _ => i18n::Locale::from_tag(tag),
+        }
+    };
+    var(i18n::ENV)
+        .and_then(|value| parse(&value))
+        .or_else(|| {
+            ["LC_ALL", "LC_MESSAGES", "LANG"]
+                .into_iter()
+                .filter_map(var)
+                .find(|value| !value.is_empty())
+                .and_then(|value| parse(&value))
+        })
+        .unwrap_or(i18n::Locale::EnUs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{i18n::Locale, session_locale};
+
+    #[test]
+    fn message_locale_respects_the_first_nonempty_system_setting() {
+        let locale = |pairs: &[(&str, &str)]| {
+            session_locale(|key| {
+                pairs
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, v)| v.to_string())
+            })
+        };
+        for tag in ["C", "POSIX", "C.UTF-8", "sv_SE.UTF-8"] {
+            assert_eq!(
+                locale(&[("LC_ALL", tag), ("LANG", "es_ES.UTF-8")]),
+                Locale::EnUs
+            );
+        }
+        assert_eq!(
+            locale(&[("LC_ALL", ""), ("LC_MESSAGES", "fr_FR"), ("LANG", "es_ES")]),
+            Locale::FrFr
+        );
+        assert_eq!(
+            locale(&[("ARGUS_LOCALE", "de"), ("LC_ALL", "C")]),
+            Locale::DeDe
+        );
+    }
+}
+
 pub fn run() -> anyhow::Result<()> {
-    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--version") {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--version")
+    {
         println!("Argus Linux {VERSION}");
         return Ok(());
     }
-    let snapshot = std::env::args().any(|arg| arg == "--snapshot");
-    let smoke = std::env::args().any(|arg| arg == "--smoke-test");
+    let snapshot = std::env::args_os().skip(1).any(|arg| arg == "--snapshot");
+    let smoke = std::env::args_os().skip(1).any(|arg| arg == "--smoke-test");
     let app_id = launch_key::window_app_id(!snapshot && !smoke);
     let (raise, requests) = smol::channel::unbounded();
     let _bus = if snapshot || smoke {
@@ -61,15 +115,7 @@ pub fn run() -> anyhow::Result<()> {
         }
     };
     catalog::register();
-    if let Some(locale) = ["ARGUS_LOCALE", "LC_ALL", "LC_MESSAGES", "LANG"]
-        .iter()
-        .filter_map(|name| std::env::var(name).ok())
-        .find_map(|value| {
-            i18n::Locale::from_tag(value.split('.').next()?.replace('_', "-").as_str())
-        })
-    {
-        catalog::set_locale(locale);
-    }
+    catalog::set_locale(session_locale(|key| std::env::var(key).ok()));
 
     let mut collector = LinuxCollector::new()?;
     if snapshot {
