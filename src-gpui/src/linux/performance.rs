@@ -873,7 +873,8 @@ impl Desktop {
                                 )
                             }),
                     )
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.navigate(argus_view_logic::page::Page::Performance, window, cx);
                         this.show_device(device);
                         cx.notify();
                     }))

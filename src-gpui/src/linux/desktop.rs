@@ -88,7 +88,6 @@ pub(super) struct Desktop {
 
 impl Desktop {
     pub(super) fn show_device(&mut self, device: Device) {
-        self.page = Page::Performance;
         self.device = device.meter;
         self.selected_device = device.identity(&self.snapshot).map(str::to_owned);
     }
