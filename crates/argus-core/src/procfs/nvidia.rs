@@ -94,14 +94,14 @@ impl Session {
             .then_some(())
             .map(|_| Self(api))
     }
-    pub fn read(&self, pci: &str, gpu: &mut GpuStats, processes: &mut [ProcessRow]) {
+    pub fn read(&self, pci: &str, gpu: &mut GpuStats, processes: &mut [ProcessRow]) -> bool {
         let Ok(address) = CString::new(pci) else {
-            return;
+            return false;
         };
         let mut dev = std::ptr::null_mut();
         let api = self.0;
         if unsafe { (api.by_pci)(address.as_ptr(), &mut dev) } != 0 || dev.is_null() {
-            return;
+            return false;
         }
         let string = |fill: &dyn Fn(*mut c_char, u32) -> Status| {
             let mut buf = [0u8; 96];
@@ -142,6 +142,7 @@ impl Session {
         if let Some(query) = api.samples {
             process_usage(query, dev, pci, processes);
         }
+        true
     }
 }
 impl Drop for Session {

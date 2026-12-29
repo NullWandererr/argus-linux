@@ -53,6 +53,7 @@ pub(super) struct DeviceCounters {
     net: HashMap<String, Transfer>,
     disks_at: Option<Instant>,
     net_at: Option<Instant>,
+    nvml: Option<super::nvidia::Session>,
 }
 
 impl DeviceCounters {
@@ -74,6 +75,7 @@ impl DeviceCounters {
             net: HashMap::new(),
             disks_at: None,
             net_at: None,
+            nvml: None,
         }
     }
 
@@ -163,7 +165,7 @@ impl DeviceCounters {
             cpu: self.cpu.clone(),
             disks,
             nics,
-            gpus: gpu_usage(processes),
+            gpus: gpu_usage(processes, &mut self.nvml),
             ..Hardware::default()
         };
         self.sensors.sample(&mut hw);
@@ -326,11 +328,31 @@ fn amd_model(device: &Path) -> Option<String> {
         .cloned()
 }
 
-fn gpu_usage(processes: &mut [crate::ProcessRow]) -> Vec<GpuStats> {
+fn persistent_nvml(power_control: &str, driver_power: &str) -> bool {
+    power_control.trim() == "on"
+        || driver_power
+            .lines()
+            .filter_map(|line| line.split_once(':'))
+            .any(|(key, value)| {
+                key.trim() == "Runtime D3 status"
+                    && matches!(
+                        value.trim(),
+                        "Not supported" | "Disabled" | "Disabled by default"
+                    )
+            })
+}
+
+fn gpu_usage(
+    processes: &mut [crate::ProcessRow],
+    cached: &mut Option<super::nvidia::Session>,
+) -> Vec<GpuStats> {
     let Ok(cards) = fs::read_dir("/sys/class/drm") else {
+        *cached = None;
         return Vec::new();
     };
-    let mut nvml = None;
+    let mut nvml = cached.take().map(Some);
+    let mut can_retain = true;
+    let mut active_nvidia = false;
     let mut gpus: Vec<_> = cards
         .flatten()
         .filter_map(|card| {
@@ -359,7 +381,20 @@ fn gpu_usage(processes: &mut [crate::ProcessRow]) -> Vec<GpuStats> {
                 low_power: runtime.trim() == "suspended",
                 ..Default::default()
             };
-            if matches!(runtime.trim(), "active" | "unsupported") {
+            let awake = matches!(runtime.trim(), "active" | "unsupported");
+            let nvidia = vendor.trim() == "0x10de" && driver.as_deref() == Some("nvidia");
+            if nvidia {
+                active_nvidia |= awake;
+                // An open NVML handle can keep a hybrid laptop awake. Only retain it when
+                // every NVIDIA adapter explicitly rules out runtime power management.
+                can_retain &= awake
+                    && persistent_nvml(
+                        &fs::read_to_string(device.join("power/control")).unwrap_or_default(),
+                        &fs::read_to_string(format!("/proc/driver/nvidia/gpus/{id}/power"))
+                            .unwrap_or_default(),
+                    );
+            }
+            if awake {
                 if let Some(util) = fs::read_to_string(device.join("gpu_busy_percent"))
                     .ok()
                     .and_then(|s| s.trim().parse::<f32>().ok())
@@ -368,18 +403,49 @@ fn gpu_usage(processes: &mut [crate::ProcessRow]) -> Vec<GpuStats> {
                     gpu.util = util;
                     gpu.util_source = GpuUtilSource::LinuxSysfs;
                 }
-                if vendor.trim() == "0x10de"
-                    && driver.as_deref() == Some("nvidia")
+                if nvidia
                     && let Some(session) = nvml
                         .get_or_insert_with(super::nvidia::Session::open)
                         .as_ref()
                 {
-                    session.read(&id, &mut gpu, processes);
+                    can_retain &= session.read(&id, &mut gpu, processes);
                 }
             }
             Some(gpu)
         })
         .collect();
+    if can_retain && active_nvidia {
+        *cached = nvml.flatten();
+    }
     gpus.sort_by(|a, b| a.info.id.cmp(&b.info.id));
     gpus
+}
+
+#[cfg(test)]
+mod tests {
+    use super::persistent_nvml;
+
+    #[test]
+    fn nvml_retention_allows_sleeping_and_unknown_hardware_to_power_down() {
+        for status in [
+            "Enabled (fine-grained)",
+            "Enabled (coarse-grained)",
+            "Unknown",
+            "",
+        ] {
+            assert!(!persistent_nvml(
+                "auto",
+                &format!("Runtime D3 status: {status}")
+            ));
+        }
+        assert!(persistent_nvml("on", ""));
+        assert!(persistent_nvml(
+            "auto",
+            "Runtime D3 status:          Not supported\n"
+        ));
+        assert!(persistent_nvml(
+            "auto",
+            "Runtime D3 status: Disabled by default\n"
+        ));
+    }
 }
