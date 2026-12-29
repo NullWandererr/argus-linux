@@ -1,5 +1,6 @@
 {
   "state": {
+    "failed": "נכשל",
     "running": "פועל",
     "stopped": "נעצר",
     "startPending": "מתחיל",

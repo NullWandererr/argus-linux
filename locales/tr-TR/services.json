@@ -1,5 +1,6 @@
 {
   "state": {
+    "failed": "Başarısız",
     "running": "Çalışıyor",
     "stopped": "Durduruldu",
     "startPending": "Başlatılıyor",

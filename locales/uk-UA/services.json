@@ -1,5 +1,6 @@
 {
   "state": {
+    "failed": "Помилка",
     "running": "Працює",
     "stopped": "Зупинено",
     "startPending": "Запускається",

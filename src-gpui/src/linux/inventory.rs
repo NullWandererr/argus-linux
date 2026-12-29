@@ -137,6 +137,7 @@ fn service_rows(user: bool, payload: &str, files: &str) -> Vec<Entry> {
         let status = match state {
             "active" => text("services.state.running"),
             "inactive" => text("services.state.stopped"),
+            "failed" => text("services.state.failed"),
             "activating" => text("services.state.startPending"),
             "deactivating" => text("services.state.stopPending"),
             other => other.to_string(),
@@ -149,7 +150,7 @@ fn service_rows(user: bool, payload: &str, files: &str) -> Vec<Entry> {
         };
         rows.push(Entry {
             id: format!("{user}/{unit}"),
-            group: state.into(),
+            group: if state == "failed" { "inactive" } else { state }.into(),
             cells: vec![
                 description.to_string(),
                 unit.into(),
@@ -620,6 +621,20 @@ mod tests {
         let ids: Vec<_> = rows.iter().map(|r| r.id.as_str()).collect();
         assert_eq!(ids, ["good.desktop"]);
         assert!(startup_in(&local, &[bad], "").is_err());
+    }
+
+    #[test]
+    fn failed_services_are_listed_as_stopped() {
+        let show = "Id=broken.service\nDescription=Broken\nMainPID=0\nActiveState=failed\nSubState=failed\nUnitFileState=static\nLoadState=loaded\n";
+        let rows = service_rows(true, show, "");
+        assert_eq!(rows.len(), 1);
+        // Key used by the "Stopped" filter in tables.rs.
+        assert_eq!(rows[0].group, "inactive");
+        assert_eq!(
+            service_control(&rows[0].target, "start"),
+            Some("broken.service")
+        );
+        assert_eq!(service_control(&rows[0].target, "stop"), None);
     }
 
     #[test]

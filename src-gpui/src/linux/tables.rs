@@ -83,7 +83,7 @@ impl Table {
         };
     }
     pub fn arrange(&mut self, page: Page, query: &str) {
-        let query = query.to_lowercase();
+        let query = query.trim().to_lowercase();
         let group = filter_keys(page).get(self.filter).map_or("", |p| p.1);
         let mut keys: Vec<_> = self
             .data
@@ -150,6 +150,11 @@ impl Desktop {
                     return;
                 }
                 this.table.busy = false;
+                if this.table.last.is_none() {
+                    // A completed action invalidated this read while it was in flight.
+                    this.refresh_table(cx);
+                    return;
+                }
                 this.table.loaded = true;
                 match result {
                     Ok(rows) => {

@@ -1,5 +1,6 @@
 {
   "state": {
+    "failed": "开启失败",
     "running": "正在运行",
     "stopped": "已停止",
     "startPending": "正在启动",

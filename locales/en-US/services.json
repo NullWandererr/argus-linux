@@ -1,5 +1,6 @@
 {
   "state": {
+    "failed": "Failed",
     "running": "Running",
     "stopped": "Stopped",
     "startPending": "Starting",

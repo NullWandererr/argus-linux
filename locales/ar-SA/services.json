@@ -1,5 +1,6 @@
 {
   "state": {
+    "failed": "فشل",
     "running": "قيد التشغيل",
     "stopped": "متوقفة",
     "startPending": "جارٍ البدء",
