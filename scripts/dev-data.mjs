@@ -26,7 +26,8 @@ export function releaseIdentifier(root = workspace) {
 
 // Mirrors argus_app::config::development_identifier for the checkout's src-gpui.
 export function developmentIdentifier(root = workspace, release = releaseIdentifier(root)) {
-  const manifest = join(resolve(root), "src-gpui").replaceAll("\\", "/").toLowerCase();
+  const directory = join(resolve(root), "src-gpui");
+  const manifest = process.platform === "win32" ? directory.replaceAll("\\", "/").toLowerCase() : directory;
   return `${release}.devbuild.${createHash("sha256").update(manifest).digest("hex").slice(0, 12)}`;
 }
 

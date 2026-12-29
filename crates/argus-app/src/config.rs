@@ -103,22 +103,21 @@ mod tests {
 
     #[test]
     fn development_profiles_are_stable_and_isolated_by_workspace() {
-        let one = super::development_identifier("D:/Projects/Argus/src-gpui");
+        let (workspace, suffix) = if cfg!(windows) {
+            ("D:/Projects/Argus/src-gpui", "2d4d646ed1c5")
+        } else {
+            ("/Projects/Argus/src-gpui", "fe1d0b09b173")
+        };
+        let one = super::development_identifier(workspace);
         assert!(super::valid_identifier(&one));
         assert_ne!(one, super::identifier());
         // scripts/dev-data.mjs derives the same name to find a development profile.
-        assert_eq!(
-            one,
-            format!("{}.devbuild.2d4d646ed1c5", super::identifier())
-        );
+        assert_eq!(one, format!("{}.devbuild.{suffix}", super::identifier()));
         assert_ne!(
             one,
             super::development_identifier("D:/Projects/Argus-worktree/src-gpui")
         );
-        assert_eq!(
-            one,
-            super::development_identifier("D:/Projects/Argus/src-gpui")
-        );
+        assert_eq!(one, super::development_identifier(workspace));
         if cfg!(windows) {
             assert_eq!(
                 one,

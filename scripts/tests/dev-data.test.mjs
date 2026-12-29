@@ -19,8 +19,13 @@ function files(dir, names) {
 
 test("development identifier matches the Rust derivation", () => {
   // The same vector as argus_app::config's development_profiles test.
-  assert.equal(developmentIdentifier("D:/Projects/Argus", release), `${release}.devbuild.2d4d646ed1c5`);
-  assert.equal(developmentIdentifier("d:\\projects\\argus", release), developmentIdentifier("D:/Projects/Argus", release));
+  if (process.platform === "win32") {
+    assert.equal(developmentIdentifier("D:/Projects/Argus", release), `${release}.devbuild.2d4d646ed1c5`);
+    assert.equal(developmentIdentifier("d:\\projects\\argus", release), developmentIdentifier("D:/Projects/Argus", release));
+  } else {
+    assert.equal(developmentIdentifier("/Projects/Argus", release), `${release}.devbuild.fe1d0b09b173`);
+    assert.notEqual(developmentIdentifier("/projects/argus", release), developmentIdentifier("/Projects/Argus", release));
+  }
   assert.equal(launchIdentifier(["--hidden", "--identifier", `${release}.test.a`]), `${release}.test.a`);
 });
 
