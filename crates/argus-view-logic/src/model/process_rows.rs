@@ -34,29 +34,48 @@ pub fn summarize_services(names: &[String]) -> String {
 pub fn process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Vec<Row> {
     let keys = (options.mode == ProcessView::Apps)
         .then(|| AppKeys::of_shown(&snapshot.processes, |p| super::shown_process(&options, p)));
-    rows_with_keys(snapshot, options, keys.as_ref())
+    let categorize = options.sort == ProcessColumn::Name;
+    rows_with_keys(snapshot, options, keys.as_ref(), categorize)
 }
 
 #[cfg(target_os = "linux")]
 pub fn linux_process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Vec<Row> {
     let keys = (options.mode == ProcessView::Apps).then(|| AppKeys::linux(&snapshot.processes));
-    rows_with_keys(snapshot, options, keys.as_ref())
+    // The Linux collector has no Windows taskbar or system-process categories.
+    rows_with_keys(snapshot, options, keys.as_ref(), false)
 }
 
 fn rows_with_keys(
     snapshot: &Arc<Snapshot>,
     options: ProcessOptions<'_>,
     keys: Option<&AppKeys>,
+    categorize: bool,
 ) -> Vec<Row> {
     // The widths measured with every row open leave the windows out: a
     // long title would widen the Name column for every row.
     let windows =
         (options.mode == ProcessView::Apps && !options.open).then(|| Windows::of(snapshot));
     let mut rows = match options.users {
-        Some(users) => user_rows(snapshot, users, &options, keys, windows.as_ref()),
+        Some(users) => user_rows(
+            snapshot,
+            users,
+            &options,
+            keys,
+            windows.as_ref(),
+            categorize,
+        ),
         None => {
             let indices: Vec<u32> = (0..snapshot.processes.len() as u32).collect();
-            group_rows(snapshot, &indices, &options, keys, windows.as_ref(), None).rows
+            group_rows(
+                snapshot,
+                &indices,
+                &options,
+                keys,
+                windows.as_ref(),
+                None,
+                categorize,
+            )
+            .rows
         }
     };
     // A service host's description says nothing; the services it runs do. App
@@ -238,6 +257,7 @@ fn user_rows(
     options: &ProcessOptions<'_>,
     keys: Option<&AppKeys>,
     windows: Option<&Windows>,
+    categorize: bool,
 ) -> Vec<Row> {
     let mut parts: Vec<Vec<u32>> = vec![Vec::new(); users.groups.len()];
     for (idx, process) in snapshot.processes.iter().enumerate() {
@@ -249,7 +269,15 @@ fn user_rows(
         if part.is_empty() {
             continue;
         }
-        let listed = group_rows(snapshot, &part, options, keys, windows, Some(group));
+        let listed = group_rows(
+            snapshot,
+            &part,
+            options,
+            keys,
+            windows,
+            Some(group),
+            categorize,
+        );
         // Nothing of this user passes the search or the visibility rules.
         if listed.rows.is_empty() {
             continue;
@@ -313,6 +341,7 @@ pub(super) fn group_rows(
     keys: Option<&AppKeys>,
     windows: Option<&Windows>,
     user: Option<&UserGroup>,
+    categorize: bool,
 ) -> Listed {
     let processes = &snapshot.processes;
     let visible = |idx: u32| super::shown_process(options, &processes[idx as usize]);
@@ -542,8 +571,7 @@ pub(super) fn group_rows(
     };
     // Like Windows Task Manager: sorted by name, apps come first under their
     // own heading. Other sorts keep one list.
-    if options.sort != ProcessColumn::Name && !top.iter().any(|row| row.expanded && row.expandable)
-    {
+    if !categorize && !top.iter().any(|row| row.expanded && row.expandable) {
         return Listed {
             rows: top,
             members,
@@ -551,7 +579,7 @@ pub(super) fn group_rows(
         };
     }
     let mut out = Vec::with_capacity(top.len() + 3);
-    if options.sort == ProcessColumn::Name {
+    if categorize {
         let mut buckets: [Vec<Row>; 3] = Default::default();
         for row in top {
             let slot = match SectionKind::of(row.members()) {
@@ -1247,6 +1275,39 @@ mod tests {
                 open: false,
             },
         )
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_name_sort_has_no_windows_categories() {
+        let mut editor = process(14, 1, 5, "editor", 0.);
+        editor["appId"] = json!("org.example.Editor");
+        let snapshot = snapshot(&[process(1, 0, 1, "systemd", 0.), editor]);
+        let none = HashSet::new();
+        let hosted = HashMap::new();
+        for mode in [ProcessView::List, ProcessView::Apps] {
+            for (descending, expected) in [(false, ["14:5", "1:1"]), (true, ["1:1", "14:5"])] {
+                let rows = super::linux_process_rows(
+                    &snapshot,
+                    ProcessOptions {
+                        mode,
+                        query: "",
+                        sort: ProcessColumn::Name,
+                        descending,
+                        expanded: &none,
+                        tree_expanded: &none,
+                        sections: &none,
+                        hosted: &hosted,
+                        visibility: None,
+                        featured: None,
+                        users: None,
+                        user_folds: &none,
+                        open: false,
+                    },
+                );
+                assert_eq!(keys(&rows), expected, "{mode:?}");
+            }
+        }
     }
 
     #[cfg(target_os = "linux")]
