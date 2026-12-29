@@ -1,6 +1,7 @@
 //! Read telemetry through the NVML library shipped with the active NVIDIA driver.
 use crate::{
     ProcessRow,
+    gpu_process::GpuEngineUsage,
     hardware::{GpuPowerSource, GpuStats, GpuUtilSource},
 };
 use libloading::Library;
@@ -178,14 +179,57 @@ fn process_usage(query: Samples, dev: Device, id: &str, processes: &mut [Process
             *row = s;
         }
     }
-    let engine: Arc<str> = format!("{id} · SM").into();
+    if latest.is_empty() {
+        return;
+    }
+    let engine_id: Arc<str> = format!("pci:{id}:sm").into();
+    let name: Arc<str> = format!("{id} · SM").into();
     for p in processes {
-        if let Some(s) = latest.get(&p.pid)
-            && (s.time / 1000) as i64 >= p.create_time.0
-            && (p.gpu_engine.is_none() || s.sm as f32 > p.gpu)
+        if let Some(sample) = latest.get(&p.pid)
+            && (sample.time / 1000) as i64 >= p.create_time.0
         {
-            p.gpu = s.sm as f32;
-            p.gpu_engine = Some(engine.clone());
+            record_engine(p, &engine_id, &name, sample.sm as f32);
         }
+    }
+}
+
+fn record_engine(p: &mut ProcessRow, id: &Arc<str>, name: &Arc<str>, util: f32) {
+    p.gpu_engines.push(GpuEngineUsage {
+        id: id.clone(),
+        name: name.clone(),
+        util,
+    });
+    if p.gpu_engine.is_none() || util > p.gpu {
+        p.gpu = util;
+        p.gpu_engine = Some(name.clone());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ProcessRow, record_engine};
+
+    #[test]
+    fn keeps_both_adapters_for_group_totals_and_the_busiest_for_the_process() {
+        let mut p = ProcessRow::default();
+        for (pci, util) in [("0000:01:00.0", 70.), ("0000:02:00.0", 30.)] {
+            record_engine(
+                &mut p,
+                &format!("pci:{pci}:sm").into(),
+                &format!("{pci} · SM").into(),
+                util,
+            );
+        }
+        assert_eq!(p.gpu, 70.);
+        assert_eq!(p.gpu_engine.as_deref(), Some("0000:01:00.0 · SM"));
+        let engines: Vec<_> = p
+            .gpu_engines
+            .iter()
+            .map(|e| (e.id.as_ref(), e.util))
+            .collect();
+        assert_eq!(
+            engines,
+            [("pci:0000:01:00.0:sm", 70.), ("pci:0000:02:00.0:sm", 30.)]
+        );
     }
 }

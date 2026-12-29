@@ -63,7 +63,7 @@ pub struct ProcessGpuEngine {
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct GpuEngineUsage {
-    /// `<adapter LUID>:<physical adapter>:<node>` (`CollectorWith::attach_gpu_usage`).
+    /// Windows uses `<adapter LUID>:<physical adapter>:<node>`; Linux uses `pci:<PCI address>:sm`.
     pub id: Arc<str>,
     pub name: Arc<str>,
     pub util: f32,

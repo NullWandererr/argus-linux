@@ -102,6 +102,13 @@ fn member_badge(row: &Row) -> String {
     }
 }
 
+fn is_direct_parent(parent: &ProcessRow, child: &ProcessRow) -> bool {
+    parent.pid != 0
+        && parent.pid != child.pid
+        && parent.pid == child.ppid
+        && argus_view_logic::model::parent_predates(parent, child)
+}
+
 impl Column {
     fn caption(self) -> String {
         text(&format!("processes.column.{}.label", self.key))
@@ -116,12 +123,9 @@ impl Column {
             Some(ProcessColumn::WorkingSet) => row
                 .metric(ProcessColumn::WorkingSet)
                 .map(|bytes| amount(bytes as u64)),
-            Some(ProcessColumn::Gpu) => row
-                .members()
-                .filter(|p| p.gpu_engine.is_some())
-                .map(|p| p.gpu)
-                .reduce(|a, b| a + b)
-                .map(|v| format!("{:.0} %", v.min(100.))),
+            Some(ProcessColumn::Gpu) if row.members().any(|p| p.gpu_engine.is_some()) => row
+                .metric(ProcessColumn::Gpu)
+                .map(|value| format!("{value:.0} %")),
             Some(ProcessColumn::DiskRead | ProcessColumn::DiskWrite) => self
                 .sort
                 .and_then(|sort| row.metric(sort))
@@ -905,7 +909,7 @@ impl Desktop {
             .snapshot
             .processes
             .iter()
-            .find(|process| process.pid == p.ppid);
+            .find(|parent| is_direct_parent(parent, p));
         let parent = parent.map_or_else(
             || p.ppid.to_string(),
             |parent| format!("{} ({})", parent.name, parent.pid),
@@ -919,7 +923,7 @@ impl Desktop {
             .snapshot
             .processes
             .iter()
-            .filter(|child| child.ppid == p.pid)
+            .filter(|child| is_direct_parent(p, child))
             .count();
         div()
             .flex()
@@ -1092,4 +1096,89 @@ fn detail_field(label: String, value: Div, dark: bool) -> Div {
                 .child(label),
         )
         .child(value.min_w_0().flex_1())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{COLUMNS, ProcessColumn, ProcessRow, is_direct_parent};
+    use argus_core::{ProcessBirthMs, Snapshot};
+    use argus_view_logic::{
+        model::{ProcessOptions, linux_process_rows},
+        views::ProcessView,
+    };
+    use std::{
+        collections::{HashMap, HashSet},
+        sync::Arc,
+    };
+
+    #[test]
+    fn application_gpu_column_agrees_with_sort_on_independent_adapters() {
+        let none = HashSet::new();
+        let gpu = COLUMNS
+            .iter()
+            .find(|c| c.sort == Some(ProcessColumn::Gpu))
+            .unwrap();
+        let process = |pid, engine: Option<&str>, util| ProcessRow {
+            pid,
+            create_time: ProcessBirthMs(1000),
+            name: Arc::from("editor"),
+            app_id: Some(Arc::from("org.example.Editor")),
+            gpu: util,
+            gpu_engine: engine.map(Arc::from),
+            ..ProcessRow::default()
+        };
+        let a = Some("0000:01:00.0 · SM");
+        let b = Some("0000:02:00.0 · SM");
+        for (one, two, first, second, expected, label) in [
+            (a, b, 45., 30., 45., "45 %"),
+            (a, a, 45., 30., 75., "75 %"),
+            (a, a, 75., 55., 100., "100 %"),
+            (a, None, 0., 0., 0., "0 %"),
+            (None, None, 0., 0., 0., "—"),
+        ] {
+            let snapshot = Arc::new(Snapshot {
+                processes: vec![process(101, one, first), process(102, two, second)],
+                ..Snapshot::default()
+            });
+            let rows = linux_process_rows(
+                &snapshot,
+                ProcessOptions {
+                    mode: ProcessView::Apps,
+                    query: "",
+                    sort: ProcessColumn::Gpu,
+                    descending: true,
+                    expanded: &none,
+                    tree_expanded: &none,
+                    sections: &none,
+                    hosted: &HashMap::new(),
+                    visibility: None,
+                    featured: None,
+                    users: None,
+                    user_folds: &none,
+                    open: false,
+                },
+            );
+            let app = rows
+                .iter()
+                .find(|r| r.member_count() == 2)
+                .expect("two application workers");
+            assert_eq!(app.metric(ProcessColumn::Gpu), Some(expected));
+            assert_eq!(gpu.value(app), label);
+        }
+    }
+
+    #[test]
+    fn details_only_show_the_parent_instance_that_could_have_started_the_child() {
+        let task = |pid, ppid, birth| ProcessRow {
+            pid,
+            ppid,
+            create_time: ProcessBirthMs(birth),
+            ..ProcessRow::default()
+        };
+        let child = task(41, 12, 3000);
+        assert!(is_direct_parent(&task(12, 1, 2000), &child));
+        assert!(is_direct_parent(&task(12, 1, 3000), &child));
+        assert!(!is_direct_parent(&task(12, 1, 4000), &child));
+        assert!(!is_direct_parent(&task(13, 1, 2000), &child));
+    }
 }
