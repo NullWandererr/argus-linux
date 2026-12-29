@@ -698,6 +698,8 @@ mod tests {
         use std::net::{TcpListener, UdpSocket};
 
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        // Some systems disable IPv6. Exercise its procfs representation whenever available.
+        let listener6 = TcpListener::bind("[::1]:0").ok();
         let receiver = UdpSocket::bind("127.0.0.1:0").unwrap();
         let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
         sender.connect(receiver.local_addr().unwrap()).unwrap();
@@ -717,6 +719,9 @@ mod tests {
             );
         };
         check("tcp/", listener.local_addr().unwrap().port(), "—", "—");
+        if let Some(listener6) = listener6 {
+            check("tcp6/", listener6.local_addr().unwrap().port(), "—", "—");
+        }
         let port = receiver.local_addr().unwrap().port();
         check("udp/", port, "—", "—");
         check(
