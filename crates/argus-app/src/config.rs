@@ -115,7 +115,7 @@ mod tests {
         assert_eq!(one, format!("{}.devbuild.{suffix}", super::identifier()));
         assert_ne!(
             one,
-            super::development_identifier("D:/Projects/Argus-worktree/src-gpui")
+            super::development_identifier(&workspace.replace("/Argus/", "/Argus-worktree/"))
         );
         assert_eq!(one, super::development_identifier(workspace));
         if cfg!(windows) {
