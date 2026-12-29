@@ -576,6 +576,7 @@
     "utilSource": {
       "windows": "מנועי Windows",
       "process": "מנועי תהליכים",
+      "linuxDrmFdinfo": "שימוש במעבד הגרפי (GPU) על ידי תהליכים גלויים",
       "nvml": "ליבת GPU של NVIDIA"
     },
     "engineUtilization": "ניצול מנועים",

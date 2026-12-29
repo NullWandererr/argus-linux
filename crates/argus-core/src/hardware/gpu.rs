@@ -83,6 +83,7 @@ pub enum GpuUtilSource {
     Process,
     Nvml,
     LinuxSysfs,
+    LinuxDrmFdinfo,
     Unavailable,
 }
 
@@ -93,6 +94,7 @@ impl GpuUtilSource {
             Self::Process => "process",
             Self::Nvml => "nvml",
             Self::LinuxSysfs => "linuxSysfs",
+            Self::LinuxDrmFdinfo => "linuxDrmFdinfo",
             Self::Unavailable => "unavailable",
         }
     }

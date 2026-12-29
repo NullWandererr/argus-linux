@@ -580,6 +580,7 @@
     "utilSource": {
       "windows": "Рушії Windows",
       "process": "Рушії процесів",
+      "linuxDrmFdinfo": "Використання GPU видимими процесами",
       "nvml": "Графічне ядро NVIDIA"
     },
     "engineUtilization": "Завантаження рушія",

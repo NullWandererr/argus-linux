@@ -575,6 +575,7 @@
     "utilSource": {
       "windows": "Windows-Engines",
       "process": "Prozess-Engine-Zähler",
+      "linuxDrmFdinfo": "GPU-Auslastung durch sichtbare Prozesse",
       "nvml": "NVIDIA-GPU-Kern"
     },
     "engineUtilization": "Engine-Auslastung",

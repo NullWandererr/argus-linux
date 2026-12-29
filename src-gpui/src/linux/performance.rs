@@ -1115,6 +1115,11 @@ impl Desktop {
                         .when(directions.is_none(), |row| {
                             row.child(if meter == Meter::Memory {
                                 text("performance.memory.usage")
+                            } else if device.gpu(&self.snapshot).is_some_and(|gpu| {
+                                gpu.util_source
+                                    == argus_core::hardware::GpuUtilSource::LinuxDrmFdinfo
+                            }) {
+                                text("performance.gpu.utilSource.linuxDrmFdinfo")
                             } else if meter.percent_axis() {
                                 text("performance.cpu.utilization")
                             } else {

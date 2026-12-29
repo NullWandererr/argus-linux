@@ -14,7 +14,7 @@ The app is available in **[14 interface languages](#interface-languages)**, incl
 
 - **Processes.** Search for an application, expand its process tree and track CPU and memory use for the group or a single process.
 - **Performance.** Switch between total CPU usage and a separate chart for each logical CPU. Inspect memory allocation, disk reads and writes, or traffic on an individual network interface.
-- **GPUs.** Select an adapter to see its activity. Additional readings such as dedicated memory, temperature and clock speed depend on the driver.
+- **GPUs.** Select an adapter to see its activity. On Intel GPUs using the i915 driver, the graph can show activity from processes your account can see. A dash means Argus has no reading. Additional readings such as dedicated memory, temperature and clock speed depend on the driver.
 - **History, services and startup.** Review earlier samples, inspect systemd services and manage the applications that start with your session.
 
 <details>

@@ -54,6 +54,7 @@ pub(super) struct DeviceCounters {
     disks_at: Option<Instant>,
     net_at: Option<Instant>,
     nvml: Option<super::nvidia::Session>,
+    intel: super::intel::IntelGpus,
 }
 
 impl DeviceCounters {
@@ -76,6 +77,7 @@ impl DeviceCounters {
             disks_at: None,
             net_at: None,
             nvml: None,
+            intel: super::intel::IntelGpus::default(),
         }
     }
 
@@ -165,7 +167,7 @@ impl DeviceCounters {
             cpu: self.cpu.clone(),
             disks,
             nics,
-            gpus: gpu_usage(processes, &mut self.nvml),
+            gpus: gpu_usage(processes, &mut self.nvml, &mut self.intel),
             ..Hardware::default()
         };
         self.sensors.sample(&mut hw);
@@ -345,14 +347,17 @@ fn persistent_nvml(power_control: &str, driver_power: &str) -> bool {
 fn gpu_usage(
     processes: &mut [crate::ProcessRow],
     cached: &mut Option<super::nvidia::Session>,
+    intel: &mut super::intel::IntelGpus,
 ) -> Vec<GpuStats> {
     let Ok(cards) = fs::read_dir("/sys/class/drm") else {
         *cached = None;
+        intel.utilization(processes, &[]);
         return Vec::new();
     };
     let mut nvml = cached.take().map(Some);
     let mut can_retain = true;
     let mut active_nvidia = false;
+    let mut intel_clients = Vec::new();
     let mut gpus: Vec<_> = cards
         .flatten()
         .filter_map(|card| {
@@ -364,7 +369,9 @@ fn gpu_usage(
             let driver = fs::read_link(device.join("driver"))
                 .ok()
                 .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
-            let model = if vendor.trim() == "0x1002" {
+            let model = if vendor.trim() == "0x8086" {
+                intel.model(&device)
+            } else if vendor.trim() == "0x1002" {
                 amd_model(&device).unwrap_or_else(|| format!("AMD ({name})"))
             } else {
                 format!("{} ({name})", driver.as_deref().unwrap_or(&id))
@@ -402,6 +409,8 @@ fn gpu_usage(
                 {
                     gpu.util = util;
                     gpu.util_source = GpuUtilSource::LinuxSysfs;
+                } else if vendor.trim() == "0x8086" && driver.as_deref() == Some("i915") {
+                    intel_clients.push(id.clone());
                 }
                 if nvidia
                     && let Some(session) = nvml
@@ -416,6 +425,13 @@ fn gpu_usage(
         .collect();
     if can_retain && active_nvidia {
         *cached = nvml.flatten();
+    }
+    let rates = intel.utilization(processes, &intel_clients);
+    for gpu in &mut gpus {
+        if let Some(&rate) = rates.get(&gpu.info.id) {
+            gpu.util = rate;
+            gpu.util_source = GpuUtilSource::LinuxDrmFdinfo;
+        }
     }
     gpus.sort_by(|a, b| a.info.id.cmp(&b.info.id));
     gpus

@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 mod devices;
+mod intel;
 mod task_tree;
 pub use task_tree::TaskTree;
 mod nvidia;

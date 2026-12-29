@@ -572,6 +572,7 @@
     "utilSource": {
       "windows": "Windows engines",
       "process": "Process engines",
+      "linuxDrmFdinfo": "GPU usage by visible processes",
       "nvml": "NVIDIA GPU core"
     },
     "engineUtilization": "Engine utilization",

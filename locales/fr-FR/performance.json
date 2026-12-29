@@ -580,6 +580,7 @@
     "utilSource": {
       "windows": "Moteurs Windows",
       "process": "Moteurs de processus",
+      "linuxDrmFdinfo": "Utilisation du GPU par les processus visibles",
       "nvml": "Cœur GPU NVIDIA"
     },
     "engineUtilization": "Utilisation du moteur",

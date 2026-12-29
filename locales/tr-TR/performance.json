@@ -572,6 +572,7 @@
     "utilSource": {
       "windows": "Windows altyapıları",
       "process": "İşlem altyapıları",
+      "linuxDrmFdinfo": "Görülebilen işlemlerin GPU kullanımı",
       "nvml": "NVIDIA GPU çekirdeği"
     },
     "engineUtilization": "Altyapı kullanımı",

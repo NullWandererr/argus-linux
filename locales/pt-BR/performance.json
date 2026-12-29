@@ -580,6 +580,7 @@
     "utilSource": {
       "windows": "Mecanismos do Windows",
       "process": "Mecanismos de processo",
+      "linuxDrmFdinfo": "Uso da GPU pelos processos visíveis",
       "nvml": "Núcleo da GPU NVIDIA"
     },
     "engineUtilization": "Utilização de mecanismo",

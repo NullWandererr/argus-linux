@@ -560,6 +560,7 @@
     "utilSource": {
       "windows": "Windows 엔진",
       "process": "프로세스별 엔진 카운터",
+      "linuxDrmFdinfo": "조회 가능한 프로세스의 GPU 사용률",
       "nvml": "NVIDIA GPU 코어"
     },
     "engineUtilization": "엔진 사용률",

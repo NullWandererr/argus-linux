@@ -585,6 +585,7 @@
     "utilSource": {
       "windows": "Механизмы Windows",
       "process": "Механизмы процессов",
+      "linuxDrmFdinfo": "Загрузка GPU видимыми процессами",
       "nvml": "Ядро GPU NVIDIA"
     },
     "engineUtilization": "Использование механизма",

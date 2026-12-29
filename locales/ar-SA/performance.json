@@ -588,6 +588,7 @@
     "utilSource": {
       "windows": "محركات Windows",
       "process": "محركات العمليات",
+      "linuxDrmFdinfo": "استخدام وحدة معالجة الرسومات (GPU) بواسطة العمليات المرئية",
       "nvml": "نواة NVIDIA GPU"
     },
     "engineUtilization": "استخدام المحرك",
