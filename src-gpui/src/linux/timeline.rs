@@ -114,7 +114,11 @@ enum HistoryWrite {
 
 fn rewind_on_disk(dir: &Path, now: i64) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
-        let path = entry?.path();
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let path = entry.path();
         if path.extension().is_none_or(|ext| ext != "jsonl") {
             continue;
         }
@@ -142,7 +146,11 @@ fn rewind_on_disk(dir: &Path, now: i64) -> io::Result<()> {
     Ok(())
 }
 
-fn store_in(dir: &Path, samples: smol::channel::Receiver<HistoryWrite>) -> io::Result<()> {
+fn store_in(
+    dir: &Path,
+    started_at: i64,
+    samples: smol::channel::Receiver<HistoryWrite>,
+) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     let lock = OpenOptions::new()
         .create(true)
@@ -153,6 +161,8 @@ fn store_in(dir: &Path, samples: smol::channel::Receiver<HistoryWrite>) -> io::R
     if lock.try_lock().is_err() {
         return Ok(());
     }
+    // The clock may also have been adjusted while Argus was closed.
+    rewind_on_disk(dir, started_at)?;
     let mut bucket = -1;
     let mut output = None;
     while let Ok(event) = samples.recv_blocking() {
@@ -169,7 +179,8 @@ fn store_in(dir: &Path, samples: smol::channel::Receiver<HistoryWrite>) -> io::R
         if next != bucket {
             for entry in fs::read_dir(dir)?.flatten() {
                 let path = entry.path();
-                if path.extension().is_some_and(|x| x == "jsonl")
+                if entry.file_type().is_ok_and(|t| t.is_file())
+                    && path.extension().is_some_and(|x| x == "jsonl")
                     && path
                         .file_stem()
                         .and_then(|v| v.to_str())
@@ -201,12 +212,12 @@ pub(super) struct Timeline {
     pub watch_page: bool,
 }
 impl Timeline {
-    pub fn new(samples: VecDeque<Sample>, save: bool) -> Self {
-        let sender = save.then(|| {
+    pub fn new(samples: VecDeque<Sample>, started_at: Option<i64>) -> Self {
+        let sender = started_at.map(|at| {
             let (tx, rx) = smol::channel::bounded(12);
             std::thread::spawn(move || {
                 if let Ok(dir) = state_dir() {
-                    let _ = store_in(&dir, rx);
+                    let _ = store_in(&dir, at, rx);
                 }
             });
             tx
@@ -658,7 +669,7 @@ mod tests {
 
     #[test]
     fn a_chosen_moment_stays_until_it_expires_and_then_returns_to_live() {
-        let mut timeline = Timeline::new(VecDeque::from([sample(1_000), sample(6_000)]), false);
+        let mut timeline = Timeline::new(VecDeque::from([sample(1_000), sample(6_000)]), None);
         timeline.cursor = Some(1_000);
         timeline.push(&snapshot(HOUR + 500), true);
         assert_eq!(timeline.cursor, Some(1_000));
@@ -677,7 +688,7 @@ mod tests {
 
     #[test]
     fn a_clock_moving_back_drops_samples_from_the_future() {
-        let mut timeline = Timeline::new(VecDeque::new(), false);
+        let mut timeline = Timeline::new(VecDeque::new(), None);
         for seconds in [100, 105, 110, 103] {
             timeline.push(&snapshot(seconds * 1_000), true);
         }
@@ -698,16 +709,32 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let base = HOUR - 15_000;
         let (tx, rx) = smol::channel::unbounded();
-        let mut timeline = Timeline::new(VecDeque::new(), false);
+        let mut timeline = Timeline::new(VecDeque::new(), None);
         timeline.sender = Some(tx);
         for offset in [0, 5_000, 10_000, 20_000, 3_000, 30_000] {
             timeline.push(&snapshot(base + offset), true);
         }
         let live = times(&timeline.samples);
         drop(timeline);
-        store_in(dir.path(), rx).unwrap();
+        store_in(dir.path(), base + 10_000, rx).unwrap();
         assert_eq!(live, [base, base + 30_000]);
         assert_eq!(times(&restore_from(dir.path(), base + 30_000)), live);
+    }
+
+    #[test]
+    fn opening_after_an_offline_clock_change_retires_old_future_samples() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = HOUR - 15_000;
+        let (tx, rx) = smol::channel::unbounded();
+        for at in [base, base + 5_000, base + 20_000] {
+            tx.try_send(HistoryWrite::Record(sample(at))).unwrap();
+        }
+        drop(tx);
+        store_in(dir.path(), base, rx).unwrap();
+        let (tx, rx) = smol::channel::unbounded();
+        drop(tx);
+        store_in(dir.path(), base + 3_000, rx).unwrap();
+        assert_eq!(times(&restore_from(dir.path(), base + 30_000)), [base]);
     }
 
     #[test]
@@ -730,7 +757,7 @@ mod tests {
         tx.try_send(HistoryWrite::Record(sample(base + 10_000)))
             .unwrap();
         drop(tx);
-        store_in(dir.path(), rx).unwrap();
+        store_in(dir.path(), base + 10_000, rx).unwrap();
 
         assert_eq!(
             times(&restore_from(dir.path(), base + 10_000)),

@@ -141,7 +141,7 @@ pub fn run() -> anyhow::Result<()> {
         } else {
             timeline::restore(initial.timestamp)
         },
-        !smoke,
+        (!smoke).then_some(initial.timestamp),
     );
     let interval = Arc::new(std::sync::atomic::AtomicU64::new(prefs.seconds));
     let sampling_interval = interval.clone();
