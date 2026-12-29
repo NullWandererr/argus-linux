@@ -439,6 +439,14 @@ impl Meters {
         })
     }
 
+    fn visible_from(&self, moving: bool, latest: i64) -> f32 {
+        if moving {
+            ((self.clock.borrow().end(Instant::now()) - latest as f64) / 60_000.) as f32
+        } else {
+            0.
+        }
+    }
+
     fn samples(&self, value: impl Fn(&Frame) -> Option<f64>) -> Vec<(f32, Option<f64>)> {
         let latest = self.frames.back().map_or(0, |f| f.time);
         self.frames
@@ -448,18 +456,28 @@ impl Meters {
     }
 }
 
-fn axis(meter: Meter, series: &[(f32, Option<f64>)], snapshot: &Snapshot) -> (f64, String) {
+fn axis(
+    meter: Meter,
+    series: &[(f32, Option<f64>)],
+    snapshot: &Snapshot,
+    left: f32,
+) -> (f64, String) {
     if meter == Meter::Memory {
         return (100., amount(snapshot.system.mem_total));
     }
     if meter.percent_axis() {
         return (100., "100 %".into());
     }
-    let peak = series
+    // Retain the single point whose segment crosses the left edge.
+    let first = series.partition_point(|(x, _)| *x < left).saturating_sub(1);
+    let peak = series[first..]
         .iter()
         .filter_map(|(_, data)| *data)
         .fold(0., f64::max);
-    let max = (peak.ceil() as u64).max(1024).next_power_of_two();
+    let max = (peak.ceil() as u64)
+        .max(1024)
+        .checked_next_power_of_two()
+        .unwrap_or(u64::MAX);
     (max as f64, rate(max))
 }
 
@@ -470,6 +488,18 @@ mod tests {
         Snapshot,
         hardware::{DiskInfo, DiskStats},
     };
+
+    #[test]
+    fn old_transfer_bursts_leave_the_visible_scale() {
+        let series = [
+            (-0.15, Some(300_000_000.)),
+            (-0.01, Some(40_000.)),
+            (0.50, Some(40_000.)),
+        ];
+        let scale = |left| super::axis(Meter::Disk, &series, &Snapshot::default(), left).0;
+        assert_eq!(scale(-0.16), 536_870_912.);
+        assert_eq!(scale(0.), 65_536.);
+    }
 
     #[test]
     fn small_band_steps_can_share_a_bounded_frame_deadline() {
@@ -760,6 +790,10 @@ impl Desktop {
         view.clone().cached(StyleRefinement::default().size_full())
     }
     pub fn vitals(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let left = self.meters.visible_from(
+            self.prefs.chart_motion && !cx.reduce_motion(),
+            self.snapshot.timestamp,
+        );
         let dark = self.dark;
         let compact = window.viewport_size().width < px(900.);
         let side_chart = window.viewport_size().width >= px(1200.);
@@ -771,7 +805,7 @@ impl Desktop {
             .children(Device::all(&self.snapshot, false).map(|device| {
                 let meter = device.meter;
                 let series = self.meters.series(device, &self.snapshot);
-                let (max, bound) = axis(meter, &series, &self.snapshot);
+                let (max, bound) = axis(meter, &series, &self.snapshot, left);
                 let color = meter.color(dark);
                 let (figure, unit, context) = band_reading(device, &self.snapshot);
                 let tip = [device.context(&self.snapshot), context.clone()]
@@ -882,6 +916,10 @@ impl Desktop {
     }
 
     pub fn performance_page(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let left = self.meters.visible_from(
+            self.prefs.chart_motion && !cx.reduce_motion(),
+            self.snapshot.timestamp,
+        );
         let dark = self.dark;
         let mut candidates = Device::all(&self.snapshot, true).filter(|d| d.meter == self.device);
         let first = candidates.next().expect("each resource has a rail entry");
@@ -901,7 +939,7 @@ impl Desktop {
             .children(Device::all(&self.snapshot, true).map(|entry| {
                 let color = entry.meter.color(dark);
                 let series = self.meters.series(entry, &self.snapshot);
-                let (max, _) = axis(entry.meter, &series, &self.snapshot);
+                let (max, _) = axis(entry.meter, &series, &self.snapshot, left);
                 div()
                     .id(("performance-device", entry.slot(&self.snapshot)))
                     .relative()
@@ -984,9 +1022,9 @@ impl Desktop {
             ),
             _ => (self.meters.series(device, &self.snapshot), None),
         };
-        let (mut max, mut bound) = axis(meter, &series, &self.snapshot);
+        let (mut max, mut bound) = axis(meter, &series, &self.snapshot, left);
         if let Some(other) = &secondary {
-            let other_axis = axis(meter, other, &self.snapshot);
+            let other_axis = axis(meter, other, &self.snapshot, left);
             if other_axis.0 > max {
                 (max, bound) = other_axis;
             }
