@@ -140,3 +140,27 @@ fn tree_termination_checks_live_parentage_and_the_confirmed_root() {
     other.kill().unwrap();
     other.wait().unwrap();
 }
+
+#[test]
+fn replacing_a_running_executable_preserves_its_name_including_a_literal_suffix() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("argus-replaced-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join("program (deleted)");
+    std::fs::copy("/usr/bin/sleep", &exe).unwrap();
+    let mut child = std::process::Command::new(&exe).arg("30").spawn().unwrap();
+    let pid = child.id();
+    let mut collector = LinuxCollector::new().unwrap();
+    let before = collector.sample().unwrap();
+    std::fs::hard_link(&exe, dir.join("old-inode")).unwrap();
+    std::fs::remove_file(&exe).unwrap();
+    std::fs::copy("/usr/bin/true", &exe).unwrap();
+    let after = collector.sample().unwrap();
+    child.kill().unwrap();
+    child.wait().unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    for snap in [before, after] {
+        let row = snap.processes.iter().find(|p| p.pid == pid).unwrap();
+        assert_eq!(row.path.as_deref(), exe.to_str());
+    }
+}

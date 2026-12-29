@@ -303,12 +303,15 @@ impl LinuxCollector {
                 .filter(|old| old.birth == row.birth);
             // execve preserves the PID and birth time but can replace the executable.
             let link = fs::read_link(dir.join("exe")).ok();
-            let path: Option<Arc<str>> = link.as_deref().and_then(Path::to_str).map(|name| {
-                old.and_then(|p| p.path.as_ref())
-                    .filter(|path| path.as_ref() == name)
-                    .cloned()
-                    .unwrap_or_else(|| Arc::from(name))
-            });
+            let path: Option<Arc<str>> = link
+                .as_deref()
+                .and_then(|path| executable_name(&dir, path))
+                .map(|name| {
+                    old.and_then(|p| p.path.as_ref())
+                        .filter(|path| path.as_ref() == name)
+                        .cloned()
+                        .unwrap_or_else(|| Arc::from(name))
+                });
             let flatpak = match old {
                 Some(prev) if prev.path == path => prev.flatpak.clone(),
                 _ => fs::read_to_string(dir.join("cgroup"))
@@ -400,6 +403,30 @@ fn system_value(name: libc::c_int) -> io::Result<u64> {
         Ok(value as u64)
     } else {
         Err(io::Error::last_os_error())
+    }
+}
+
+// Only interpret the kernel's suffix when it is not part of the actual filename.
+fn executable_name<'a>(proc_dir: &Path, link: &'a Path) -> Option<&'a str> {
+    use std::os::unix::fs::MetadataExt;
+    let name = link.to_str()?;
+    let Some(original) = name.strip_suffix(" (deleted)") else {
+        return Some(name);
+    };
+    let Ok(running) = fs::metadata(proc_dir.join("exe")) else {
+        return Some(name);
+    };
+    if running.nlink() == 0 {
+        return Some(original);
+    }
+    // A hard-linked executable may still have another name after this one was removed.
+    let Ok(relative) = link.strip_prefix("/") else {
+        return Some(name);
+    };
+    match fs::metadata(proc_dir.join("root").join(relative)) {
+        Ok(file) if (file.dev(), file.ino()) != (running.dev(), running.ino()) => Some(original),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Some(original),
+        _ => Some(name),
     }
 }
 
