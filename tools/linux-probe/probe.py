@@ -287,6 +287,11 @@ def check_controls(probe, prefs):
                         "org.kde.StatusNotifierItem", "Id")
         if "argus" not in reply:
             raise RuntimeError(f"Unexpected tray item {reply}")
+        command("gdbus", "call", "--session", "--dest", sender, "--object-path",
+                "/StatusNotifierItem", "--method", "org.kde.StatusNotifierItem.ProvideXdgActivationToken",
+                "argus-probe")
+        command("gdbus", "call", "--session", "--dest", sender, "--object-path",
+                "/StatusNotifierItem", "--method", "org.kde.StatusNotifierItem.Activate", "0", "0")
     return {"controls": ["single-instance", "startup", "theme", "monitor", "tray", "panel"]}
 
 

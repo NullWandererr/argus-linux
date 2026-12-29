@@ -73,11 +73,14 @@ impl Prefs {
         )
     }
     pub fn dark(&self, window: &Window) -> bool {
+        self.dark_for(window.appearance())
+    }
+    fn dark_for(&self, appearance: WindowAppearance) -> bool {
         match self.theme.as_str() {
             "light" => false,
             "dark" => true,
             _ => matches!(
-                window.appearance(),
+                appearance,
                 WindowAppearance::Dark | WindowAppearance::VibrantDark
             ),
         }
@@ -122,6 +125,23 @@ impl Desktop {
             self.notice = Some(text("settings.appearance.saveFailed"));
         }
     }
+    pub(super) fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let dark = self.prefs.dark(window);
+        if dark != self.dark {
+            self.dark = dark;
+            Theme::change(
+                if dark {
+                    ThemeMode::Dark
+                } else {
+                    ThemeMode::Light
+                },
+                Some(window),
+                cx,
+            );
+            cx.notify();
+        }
+    }
+
     fn choose(
         &mut self,
         setting: Setting,
@@ -141,16 +161,7 @@ impl Desktop {
             }
             Setting::Theme => {
                 self.prefs.theme = value.into();
-                self.dark = self.prefs.dark(window);
-                Theme::change(
-                    if self.dark {
-                        ThemeMode::Dark
-                    } else {
-                        ThemeMode::Light
-                    },
-                    Some(window),
-                    cx,
-                );
+                self.apply_theme(window, cx);
             }
             Setting::Font => self.prefs.font = value.parse().unwrap_or(13),
             Setting::Navigation => self.prefs.side = value == "side",
@@ -565,5 +576,29 @@ impl Desktop {
         } else {
             items.into_any_element()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Prefs;
+    use gpui_kit::WindowAppearance;
+
+    #[test]
+    fn system_theme_follows_each_appearance() {
+        let system = Prefs::default();
+        assert!(!system.dark_for(WindowAppearance::Light));
+        assert!(system.dark_for(WindowAppearance::Dark));
+        assert!(system.dark_for(WindowAppearance::VibrantDark));
+        let light = Prefs {
+            theme: "light".into(),
+            ..Prefs::default()
+        };
+        assert!(!light.dark_for(WindowAppearance::Dark));
+        let dark = Prefs {
+            theme: "dark".into(),
+            ..Prefs::default()
+        };
+        assert!(dark.dark_for(WindowAppearance::Light));
     }
 }

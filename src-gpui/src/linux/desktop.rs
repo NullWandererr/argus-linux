@@ -77,7 +77,7 @@ pub(super) struct Desktop {
     pub timeline: super::timeline::Timeline,
     pub components: super::components::Components,
     pub interval: Arc<std::sync::atomic::AtomicU64>,
-    pub activate: smol::channel::Sender<()>,
+    pub activate: smol::channel::Sender<String>,
     pub item_error: smol::channel::Sender<(bool, String)>,
     pub notice: Option<String>,
     pub choice: Option<usize>,
@@ -118,6 +118,8 @@ impl Desktop {
             }
         })
         .detach();
+        cx.observe_window_appearance(window, |this, window, cx| this.apply_theme(window, cx))
+            .detach();
         cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 if this.page == Page::Processes {
@@ -169,8 +171,11 @@ impl Desktop {
         let (activate, activated) = smol::channel::bounded(1);
         let (item_error, errors) = smol::channel::bounded(4);
         cx.spawn_in(window, async move |this, cx| {
-            while activated.recv().await.is_ok() {
-                if this.update_in(cx, |_, w, _| w.activate_window()).is_err() {
+            while let Ok(token) = activated.recv().await {
+                if this
+                    .update_in(cx, |_, w, _| super::instance::present(w, token))
+                    .is_err()
+                {
                     break;
                 }
             }

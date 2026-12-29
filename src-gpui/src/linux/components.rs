@@ -11,9 +11,10 @@ struct Reading {
     tip: String,
 }
 struct Item {
+    token: Mutex<String>,
     panel: bool,
     reading: Arc<Mutex<Reading>>,
-    activate: smol::channel::Sender<()>,
+    activate: smol::channel::Sender<String>,
 }
 
 // Each enabled item has its own bus connection and standard object path.
@@ -85,8 +86,12 @@ impl Item {
     fn item_is_menu(&self) -> bool {
         false
     }
+    fn provide_xdg_activation_token(&self, token: String) {
+        *self.token.lock().unwrap() = token;
+    }
     fn activate(&self, _x: i32, _y: i32) {
-        let _ = self.activate.try_send(());
+        let token = std::mem::take(&mut *self.token.lock().unwrap());
+        let _ = self.activate.try_send(token);
     }
     fn secondary_activate(&self, x: i32, y: i32) {
         self.activate(x, y);
@@ -101,7 +106,7 @@ pub(super) struct Tray {
 impl Tray {
     pub fn spawn(
         panel: bool,
-        events: smol::channel::Sender<()>,
+        events: smol::channel::Sender<String>,
         errors: smol::channel::Sender<(bool, String)>,
     ) -> Self {
         let (tx, rx) = smol::channel::bounded(1);
@@ -125,7 +130,7 @@ impl Tray {
 }
 fn serve(
     panel: bool,
-    activate: smol::channel::Sender<()>,
+    activate: smol::channel::Sender<String>,
     rx: smol::channel::Receiver<Reading>,
 ) -> anyhow::Result<()> {
     const PATH: &str = "/StatusNotifierItem";
@@ -134,6 +139,7 @@ fn serve(
         .serve_at(
             PATH,
             Item {
+                token: Mutex::default(),
                 panel,
                 reading: reading.clone(),
                 activate,
@@ -247,6 +253,7 @@ impl Desktop {
                 WindowOptions {
                     window_bounds: Some(WindowBounds::centered(None, size(px(270.), px(222.)), cx)),
                     focus: false,
+                    app_id: Some(super::launch_key::window_app_id(false).into()),
                     ..TitleBar::window_options()
                 },
                 cx,
@@ -272,5 +279,29 @@ impl Desktop {
             })
             .detach();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Item, Reading};
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn tray_click_forwards_the_host_token_once() {
+        let (tx, rx) = smol::channel::bounded(2);
+        let item = Item {
+            panel: false,
+            reading: Arc::new(Mutex::new(Reading::default())),
+            token: Mutex::default(),
+            activate: tx,
+        };
+        // Plasma on Wayland: ProvideXdgActivationToken, then Activate.
+        item.provide_xdg_activation_token("kwin-token-1".into());
+        item.activate(640, 1060);
+        assert_eq!(rx.try_recv().unwrap(), "kwin-token-1");
+        // A later click without a token must not reuse the spent one.
+        item.context_menu(640, 1060);
+        assert_eq!(rx.try_recv().unwrap(), "");
     }
 }
