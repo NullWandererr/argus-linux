@@ -10,6 +10,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[2] / "src-gpui/src/linux/application_icons.py"
@@ -64,6 +65,49 @@ class LauncherIdentity(unittest.TestCase):
         # quoting rules into a literal $.
         exec_value = '"' + odd.replace("$", "\\\\$") + '"'
         self.assertEqual(icons.executable(self.launcher(exec_value)), os.path.realpath(odd))
+
+    def test_publishers_use_explicit_desktop_ids_and_user_priority(self):
+        for root, name in (("user", "User Team"), ("system", "System Team")):
+            folder = self.root / root / "metainfo"
+            folder.mkdir(parents=True)
+            (folder / "org.example.Suite.metainfo.xml").write_text(
+                f"<component><developer><name>{name}</name></developer>"
+                '<launchable type="desktop-id">writer.desktop</launchable></component>')
+        names = icons.publishers([self.root / "user", self.root / "system"], [])
+        self.assertEqual(names, {"writer.desktop": "User Team"})
+
+    def test_theme_follows_plasma_configuration_order(self):
+        user, defaults = self.root / "user", self.root / "defaults"
+        user.mkdir()
+        defaults.mkdir()
+        (user / "kdeglobals").write_text("[General]\nOther=1\n")
+        (defaults / "kdeglobals").write_text("[Icons]\nTheme=TestTheme\n")
+        self.assertEqual(icons.kde_icon_theme([user, defaults]), "TestTheme")
+        (user / "kdeglobals").write_text("[Icons]\nTheme=MyTheme\n")
+        self.assertEqual(icons.kde_icon_theme([user, defaults]), "MyTheme")
+
+    def test_visible_and_canonical_launchers_have_priority(self):
+        program = self.program("bin/flatpak")
+        def app(name, extra):
+            path = self.root / (name + ".desktop")
+            path.write_text(f"[Desktop Entry]\nType=Application\nName={name}\nExec={program}\n"
+                            f"X-Flatpak=org.example.Suite\n{extra}")
+            return Gio.DesktopAppInfo.new_from_filename(str(path))
+        entries = [app("org.example.Suite", ""), app("helper", "NoDisplay=true\n"),
+                   app("editor", ""), app("writer", "")]
+        def item(entries):
+            with (patch.object(icons.Gio.AppInfo, "get_all", return_value=entries),
+                  patch.object(icons.Gtk.IconTheme, "get_default", return_value=object()),
+                  patch.object(icons, "publishers", return_value={}),
+                  patch.dict(os.environ, XDG_CURRENT_DESKTOP="")):
+                return icons.catalog()["flatpak:org.example.Suite"]
+        self.assertEqual(item(entries)["id"], "org.example.Suite.desktop")
+        self.assertEqual(item(entries[1:3])["id"], "editor.desktop")
+        self.assertIsNone(item(entries[1:])["id"])
+
+    def test_unrepresentable_file_names_cannot_break_the_entire_catalog(self):
+        self.assertIsNone(icons.utf8_text(os.fsdecode(b"/bin/odd-\xff")))
+        self.assertEqual(icons.utf8_text("/bin/é"), "/bin/é")
 
     def test_interpreters_and_shared_launchers_stay_excluded(self):
         for relative in ("bin/python3", "my tools/bash", "bin/env", "bin/AppRun"):

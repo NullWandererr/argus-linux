@@ -49,21 +49,52 @@ def executable(entry):
     return path
 
 
-def publisher(desktop_id):
-    stem = desktop_id.removesuffix(".desktop")
-    for root in [GLib.get_user_data_dir(), *GLib.get_system_data_dirs()]:
+def publishers(roots, languages):
+    by_desktop = {}
+    for root in roots:
         for directory in ("metainfo", "appdata"):
-            for suffix in (".metainfo.xml", ".appdata.xml"):
+            for path in sorted((Path(root) / directory).glob("*.xml")):
                 try:
-                    doc = ElementTree.parse(Path(root) / directory / (stem + suffix))
+                    doc = ElementTree.parse(path).getroot()
                 except (OSError, ElementTree.ParseError):
                     continue
                 names = doc.findall("developer/name") or doc.findall("developer_name")
-                labels = {node.get("{http://www.w3.org/XML/1998/namespace}lang"): node.text.strip()
-                          for node in names if node.text and node.text.strip()}
-                for lang in [*GLib.get_language_names(), None]:
-                    if lang in labels:
-                        return labels[lang]
+                labels = {n.get("{http://www.w3.org/XML/1998/namespace}lang"): n.text.strip()
+                          for n in names if n.text and n.text.strip()}
+                label = next((labels[lang] for lang in (*languages, None) if lang in labels), None)
+                if label:
+                    ids = [e.text.strip() for e in doc.findall("launchable[@type='desktop-id']")
+                           if e.text and e.text.strip()]
+                    if not ids and path.name.endswith((".metainfo.xml", ".appdata.xml")):
+                        stem = path.name.rsplit(".", 2)[0]
+                        ids = [stem if stem.endswith(".desktop") else stem + ".desktop"]
+                    for desktop_id in ids:
+                        by_desktop.setdefault(desktop_id, label)
+    return by_desktop
+
+
+def kde_icon_theme(roots):
+    for root in roots:
+        settings = GLib.KeyFile()
+        try:
+            settings.load_from_file(str(Path(root) / "kdeglobals"), GLib.KeyFileFlags.NONE)
+            name = settings.get_string("Icons", "Theme")
+            if name:
+                return name
+        except GLib.Error:
+            continue
+    return "breeze"
+
+
+def utf8_text(value):
+    # A native filename may contain bytes that serde_json cannot decode as a Rust string.
+    if value is not None:
+        try:
+            value.encode("utf-8")
+            return value
+        except UnicodeEncodeError:
+            pass
+    return None
 
 
 def catalog():
@@ -71,20 +102,14 @@ def catalog():
     if theme is None:
         return {}
     if "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").split(":"):
-        settings = GLib.KeyFile()
-        # KDE stores user settings in XDG_CONFIG_HOME, independently of GTK.
-        try:
-            settings.load_from_file(str(Path(GLib.get_user_config_dir()) / "kdeglobals"),
-                                    GLib.KeyFileFlags.NONE)
-            icons = settings.get_string("Icons", "Theme")
-        except GLib.Error:
-            icons = "breeze"
+        icons = kde_icon_theme([GLib.get_user_config_dir(), *GLib.get_system_config_dirs()])
         theme = Gtk.IconTheme.new()
         theme.set_custom_theme(icons)
         theme.set_search_path(Gtk.IconTheme.get_default().get_search_path())
+    developers = publishers([GLib.get_user_data_dir(), *GLib.get_system_data_dirs()], GLib.get_language_names())
     entries = {}
     for entry in Gio.AppInfo.get_all():
-        command = executable(entry)
+        command = utf8_text(executable(entry))
         icon = entry.get_icon()
         if not command or not entry.get_id():
             continue
@@ -97,12 +122,19 @@ def catalog():
             path = None
         if not path or Path(path).suffix.lower() not in {".png", ".svg", ".jpg", ".jpeg", ".ico"} or not os.path.isfile(path):
             path = None
-        info = (entry.get_id(), entry.get_display_name(), publisher(entry.get_id()),
-                os.path.realpath(path) if path else None)
-        entries.setdefault(command, set()).add(info)
+        desktop_id = entry.get_id()
+        info = (desktop_id, entry.get_display_name(), developers.get(desktop_id),
+                utf8_text(os.path.realpath(path)) if path else None)
+        canonical = command.startswith("flatpak:") and desktop_id == command.removeprefix("flatpak:") + ".desktop"
+        # A visible launcher describes its program better than a hidden helper.
+        # For a Flatpak suite use the exported application ID among equally visible entries.
+        rank = (entry.should_show(), canonical)
+        entries.setdefault(command, []).append((rank, info))
     fields = ("id", "name", "publisher", "icon")
     catalog = {}
-    for key, matches in entries.items():
+    for key, candidates in entries.items():
+        rank = max(priority for priority, _ in candidates)
+        matches = [info for priority, info in candidates if priority == rank]
         # Different launchers may share a command or icon. Keep only facts they agree on.
         metadata = {}
         for field, column in zip(fields, zip(*matches)):
