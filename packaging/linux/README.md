@@ -26,7 +26,9 @@ The AppImage runs directly. It shares Argus preferences and history with the per
 
 Open the AppImage once to register its taskbar icon in your profile. In KDE, choose your shortcut under **Settings → Keyboard shortcuts → Open Argus**. If you move or rename the AppImage, open it from its new location to update the launcher.
 
-For updates, close Argus and replace the old image at the same path, or use [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate). With its command-line tool, run `appimageupdatetool -O /path/to/Argus.AppImage` to update in place. The tool fetches the published `.zsync` index automatically.
+To manage Argus with [AppManager](https://github.com/kem-a/AppManager), import the AppImage into AppManager. It reads the packaged version and checks GitHub Releases for updates. Close Argus before applying an update.
+
+For updates without AppManager, close Argus and replace the old image at the same path, or use [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate). With its command-line tool, run `appimageupdatetool -O /path/to/Argus.AppImage` to update in place. The tool fetches the published `.zsync` index automatically.
 
 ## Choose your display language
 
@@ -40,10 +42,10 @@ Close Argus and repeat the installation steps with the two files from the new re
 
 The published x86-64 installer was built on Debian and verified on Debian and Bazzite.
 
-Revision 3 of application version `0.1.0-alpha.1` provides the installer and AppImage with the same executable and Linux third-party notices. The AppImage also includes its runtime license.
+Revision 4 of application version `0.1.0-alpha.1` provides the installer and AppImage with the same executable and Linux third-party notices. The AppImage also includes its runtime license.
 
 To reproduce the AppImage from the matching installer, use Python 3, binutils, squashfs-tools, desktop-file-utils and zsync. Use the x86-64 binary and license from the [pinned Type 2 runtime](https://github.com/AppImage/type2-runtime/tree/fedfad51acc2860b2916a1eef32ba4a500ff31ef). The script checks the runtime digest before building.
 
 ```sh
-python3 packaging/linux/build-appimage.py ./Argus-Linux-*.run ./runtime-x86_64 ./runtime-LICENSE ./dist --revision 3
+python3 packaging/linux/build-appimage.py ./Argus-Linux-*.run ./runtime-x86_64 ./runtime-LICENSE ./dist --revision 4
 ```

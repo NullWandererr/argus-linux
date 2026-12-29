@@ -19,7 +19,9 @@ if args.revision < 1:
 if sha256(args.runtime.read_bytes()).hexdigest() != "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46":
     parser.error("Unexpected AppImage runtime digest")
 
-repo = "https://github.com/NullWandererr/argus-linux/releases"
+owner = "NullWandererr"
+project = "argus-linux"
+homepage = f"https://github.com/{owner}/{project}"
 index = "Argus-Linux-x86_64.AppImage.zsync"
 args.output.mkdir(parents=True, exist_ok=True)
 with TemporaryDirectory(dir=args.output) as tmp:
@@ -41,7 +43,8 @@ with TemporaryDirectory(dir=args.output) as tmp:
     shutil.copyfile(args.runtime_license, doc / "AppImage-runtime-LICENSE")
     entry.write_text("[Desktop Entry]\nType=Application\nName=Argus Linux\nComment=Process and performance monitor\n"
                      f"Exec=argus\nIcon={app_id}\nTerminal=false\nCategories=System;Monitor;\n"
-                     f"StartupWMClass={app_id}\nX-AppImage-Version={revision}\n")
+                     f"StartupWMClass={app_id}\nX-AppImage-Name=Argus Linux\nX-AppImage-Version={revision}\n"
+                     f"X-AppImage-Arch=x86_64\nX-AppImage-Homepage={homepage}\nX-AppImage-UpdateURL={homepage}\n")
     subprocess.run(["desktop-file-validate", entry], check=True)
     # The source tree is private to this build. Normalize permissions inside
     # the image independently of the packaging user's umask.
@@ -52,7 +55,7 @@ with TemporaryDirectory(dir=args.output) as tmp:
     squash = stage / "filesystem"
     subprocess.run(["mksquashfs", app, squash, "-noappend", "-comp", "zstd", "-all-root", "-no-xattrs",
                     "-mkfs-time", "0", "-all-time", "0", "-no-progress", "-processors", "2"], check=True)
-    feed = f"zsync|{repo}/latest/download/{index}".encode("ascii")
+    feed = f"gh-releases-zsync|{owner}|{project}|latest|{index}".encode("ascii")
     sections = subprocess.check_output(["objdump", "-h", args.runtime], text=True)
     section = next(line.split() for line in sections.splitlines() if line.split()[1:2] == [".upd_info"])
     size, offset = int(section[2], 16), int(section[5], 16)
@@ -66,7 +69,7 @@ with TemporaryDirectory(dir=args.output) as tmp:
         out.seek(offset)
         out.write(feed.ljust(size, b"\0"))
     image.chmod(0o755)
-    subprocess.run(["zsyncmake", "-u", f"{repo}/download/linux-{revision}/{image.name}",
+    subprocess.run(["zsyncmake", "-u", f"{homepage}/releases/download/linux-{revision}/{image.name}",
                     "-o", stage / index, image], check=True)
     for file in (image, stage / index):
         digest = sha256(file.read_bytes()).hexdigest()
