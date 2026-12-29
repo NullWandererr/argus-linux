@@ -17,6 +17,7 @@ pub(super) enum Target {
         unit: String,
         user: bool,
         active: bool,
+        masked: bool,
     },
     Startup {
         source: PathBuf,
@@ -68,14 +69,22 @@ fn is_template(unit: &str) -> bool {
 
 /// The unit a service control acts on, if the action applies to this row.
 pub(super) fn service_control<'a>(target: &'a Target, verb: &str) -> Option<&'a str> {
-    match target {
-        Target::Service {
-            unit,
-            user: true,
-            active,
-        } if (verb == "start") != *active && !is_template(unit) => Some(unit),
-        _ => None,
-    }
+    let Target::Service {
+        unit,
+        user: true,
+        active,
+        masked,
+    } = target
+    else {
+        return None;
+    };
+    let allowed = match verb {
+        "start" => !active && !masked,
+        "restart" => *active && !masked,
+        "stop" => *active,
+        _ => false,
+    };
+    (allowed && !is_template(unit)).then_some(unit.as_str())
 }
 
 pub(super) fn service_action(unit: &str, verb: &str) -> io::Result<()> {
@@ -161,6 +170,7 @@ fn service_rows(user: bool, payload: &str, files: &str) -> Vec<Entry> {
                 unit: unit.into(),
                 user,
                 active,
+                masked: matches!(startup, "masked" | "masked-runtime"),
             },
         });
     };
@@ -180,7 +190,11 @@ fn service_rows(user: bool, payload: &str, files: &str) -> Vec<Entry> {
             get("Description"),
             get("MainPID"),
             get("ActiveState"),
-            get("UnitFileState"),
+            if get("LoadState") == "masked" {
+                "masked"
+            } else {
+                get("UnitFileState")
+            },
         );
     }
     for line in files.lines() {
@@ -618,11 +632,28 @@ mod tests {
     }
 
     #[test]
+    fn masked_services_can_only_be_stopped_while_active() {
+        let payload = "Id=already-running.service\nLoadState=masked\nActiveState=active";
+        let files = "persist.service masked disabled\nruntime.service masked-runtime disabled";
+        let rows = service_rows(true, payload, files);
+        assert_eq!(rows.len(), 3);
+        for row in &rows {
+            assert!(service_control(&row.target, "start").is_none());
+            assert!(service_control(&row.target, "restart").is_none());
+            assert_eq!(
+                service_control(&row.target, "stop").is_some(),
+                row.group == "active"
+            );
+        }
+    }
+
+    #[test]
     fn templates_cannot_be_started_without_an_instance() {
         let service = |unit: &str, active| Target::Service {
             unit: unit.into(),
             user: true,
             active,
+            masked: false,
         };
         assert!(is_template("worker@.service"));
         assert!(!is_template("worker@one.service"));
