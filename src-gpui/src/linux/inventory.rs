@@ -694,6 +694,40 @@ mod tests {
         assert_eq!(endpoint("0000:01BB"), None);
     }
     #[test]
+    fn sockets_only_show_a_peer_when_connected() {
+        use std::net::{TcpListener, UdpSocket};
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let receiver = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
+        sender.connect(receiver.local_addr().unwrap()).unwrap();
+
+        let rows = super::sockets().unwrap();
+        let pid = std::process::id().to_string();
+        let check = |proto: &str, port: u16, address: &str, peer_port: &str| {
+            let row = rows
+                .iter()
+                .find(|r| {
+                    r.id.starts_with(proto) && r.cells[1] == pid && r.cells[4] == port.to_string()
+                })
+                .unwrap();
+            assert_eq!(
+                (row.cells[5].as_str(), row.cells[6].as_str()),
+                (address, peer_port)
+            );
+        };
+        check("tcp/", listener.local_addr().unwrap().port(), "—", "—");
+        let port = receiver.local_addr().unwrap().port();
+        check("udp/", port, "—", "—");
+        check(
+            "udp/",
+            sender.local_addr().unwrap().port(),
+            "127.0.0.1",
+            &port.to_string(),
+        );
+    }
+
+    #[test]
     fn linux_sources_on_host() {
         use argus_view_logic::page::Page;
         if std::env::var_os("ARGUS_TEST_HOST").is_none() {
@@ -757,6 +791,12 @@ fn sockets() -> io::Result<Vec<Entry>> {
                 "0A" => "listen",
                 "0B" => "closing",
                 _ => "",
+            };
+            // The kernel uses an unspecified address and port zero for a socket without a peer.
+            let (remote, rp) = if rp == "0" && matches!(remote.as_str(), "0.0.0.0" | "::") {
+                ("—".into(), "—".into())
+            } else {
+                (remote, rp)
             };
             inodes.insert(fields[9].to_string());
             rows.push((
