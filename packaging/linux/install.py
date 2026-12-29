@@ -26,16 +26,18 @@ def install():
     shortcut = ""
     if launcher.exists():
         existing = launcher.read_text().splitlines()
-        if MARKER not in existing:
-            raise ValueError(f"Ya existe otro lanzador de Argus en {launcher}.")
-        # Plasma can store the user's shortcut in the managed desktop entry.
-        main = False
+        # Only the main entry identifies a managed launcher and its Plasma shortcut.
+        main = managed = False
         for line in existing:
             if line.strip().startswith("["):
                 main = line.strip() == "[Desktop Entry]"
-            elif main and line.startswith("X-KDE-Shortcuts="):
-                shortcut = line + "\n"
-                break
+            elif main:
+                if line == MARKER:
+                    managed = True
+                elif line.startswith("X-KDE-Shortcuts="):
+                    shortcut = line + "\n"
+        if not managed:
+            raise ValueError(f"Ya existe otro lanzador de Argus en {launcher}.")
     # Exec is parsed by the desktop entry reader, not by a shell.
     exe = str(folder / "argus").replace("%", "%%")
     for ch in ('\\', '"', '`', '$'):
