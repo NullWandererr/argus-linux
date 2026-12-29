@@ -1,7 +1,7 @@
 //! Intel GPU model names and engine time reported for visible i915 DRM clients.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -197,6 +197,7 @@ fn visible_clients(
 
 fn engine_rates(previous: &mut Clients, mut current: Clients) -> HashMap<String, f32> {
     let mut totals: HashMap<(&str, &str), f64> = HashMap::new();
+    let mut incomplete = HashSet::new();
     for (client, engines) in &mut current {
         let Some(old) = previous.get(client) else {
             continue;
@@ -208,6 +209,8 @@ fn engine_rates(previous: &mut Clients, mut current: Clients) -> HashMap<String,
             let Some(delta) = value.busy_ns.checked_sub(before.busy_ns) else {
                 // DRM permits small regressions. Keep the high-water mark and its time.
                 *value = *before;
+                // Other engines can be idle while this unreadable engine is the busiest.
+                incomplete.insert(client.0.as_str());
                 continue;
             };
             let elapsed = value.at.duration_since(before.at).as_secs_f64();
@@ -219,6 +222,9 @@ fn engine_rates(previous: &mut Clients, mut current: Clients) -> HashMap<String,
     }
     let mut rates: HashMap<String, f32> = HashMap::new();
     for ((pci, _), total) in totals {
+        if incomplete.contains(pci) {
+            continue;
+        }
         let peak = rates.entry(pci.into()).or_default();
         *peak = peak.max(total.min(100.) as f32);
     }
@@ -308,6 +314,33 @@ mod tests {
         );
         assert_eq!(idle[PCI], 0.);
         assert!(!idle.contains_key(other));
+    }
+
+    #[test]
+    fn regression_on_one_of_four_engines_does_not_report_idle() {
+        let start = Instant::now();
+        let other = "0000:03:00.0";
+        let mut previous = Clients::new();
+        for (t, ns, expected) in [
+            (0, 100000000, None),
+            (1, 90000000, None),
+            (2, 300000000, Some(10.)),
+        ] {
+            let fields = format!(
+                "drm-engine-render: {ns} ns\ndrm-engine-copy: 0 ns\ndrm-engine-video: 0 ns\ndrm-engine-video-enhance: 0 ns"
+            );
+            let rates = engine_rates(
+                &mut previous,
+                sample(
+                    start + Duration::from_secs(t),
+                    &[(PCI, 1, &fields), (other, 2, "drm-engine-copy: 0 ns")],
+                ),
+            );
+            assert_eq!(rates.get(PCI).copied(), expected);
+            if t > 0 {
+                assert_eq!(rates.get(other), Some(&0.));
+            }
+        }
     }
 
     #[test]
