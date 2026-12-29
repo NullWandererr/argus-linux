@@ -147,7 +147,16 @@ fn replacing_a_running_executable_preserves_its_name_including_a_literal_suffix(
         .join(format!("argus-replaced-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let exe = dir.join("program (deleted)");
-    std::fs::copy("/usr/bin/sleep", &exe).unwrap();
+    // Other tests spawn processes concurrently. Keep the writable executable descriptor
+    // in the copy process so that none of those children can inherit it before exec.
+    assert!(
+        std::process::Command::new("cp")
+            .arg("/usr/bin/sleep")
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
     let mut child = std::process::Command::new(&exe).arg("30").spawn().unwrap();
     let pid = child.id();
     let mut collector = LinuxCollector::new().unwrap();
