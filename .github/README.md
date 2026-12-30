@@ -4,7 +4,7 @@ Argus is a desktop process and performance monitor for Linux. Follow a process a
 
 The app is available in **[14 interface languages](#interface-languages)**, including English and Spanish.
 
-**Argus Linux 0.1.0-alpha.1 · Revision 4 · Linux x86-64**
+**Argus Linux 0.1.0-alpha.1 · Revision 5 · Linux x86-64**
 
 [Download Argus Linux](https://github.com/NullWandererr/argus-linux/releases/latest) · [Installation](../packaging/linux/README.md) · [Tested hardware](#tested-hardware) · [Contributing](CONTRIBUTING.md)
 
@@ -39,8 +39,8 @@ For the portable **AppImage**, download it from the [latest release](https://git
 For a menu installation, download the `.run` installer and its `.run.sha256` file from the [release page](https://github.com/NullWandererr/argus-linux/releases/latest). Open a terminal in the download directory and run:
 
 ```sh
-sha256sum -c Argus-Linux-0.1.0-alpha.1-r4-x86_64.run.sha256 &&
-  sh ./Argus-Linux-0.1.0-alpha.1-r4-x86_64.run
+sha256sum -c Argus-Linux-0.1.0-alpha.1-r5-x86_64.run.sha256 &&
+  sh ./Argus-Linux-0.1.0-alpha.1-r5-x86_64.run
 ```
 
 The installer requires Python 3 and adds Argus to your application menu for the current user. The [installation guide](../packaging/linux/README.md) also covers updates.
@@ -51,6 +51,7 @@ Argus Linux is available for x86-64. The same installer works on Debian 13.8 and
 
 | Graphics hardware | Available in Argus |
 | --- | --- |
+| Intel HD Graphics 530 on Debian | The i915 activity chart tracks GPU work by processes visible to your account. |
 | GeForce GTX 1060 on Debian | The X11 interface can use OpenGL when Vulkan is unavailable. |
 | GeForce RTX 3080 on Bazzite | GPU monitoring in a native KDE Wayland session. |
 | Radeon 780M and GeForce RTX 5060 Laptop | Select either adapter to see its own activity chart in X11 or KDE Wayland. |
