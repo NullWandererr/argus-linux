@@ -6,7 +6,12 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use argus_core::{Snapshot, hardware::GpuStats, i18n::text, tr};
+use argus_core::{
+    Snapshot,
+    hardware::{GpuStats, GpuUtilSource},
+    i18n::text,
+    tr,
+};
 use gpui_kit::{
     component::plot::{Curve, Grid, shape::Area},
     gpui::{Background, linear_color_stop, linear_gradient},
@@ -1115,11 +1120,16 @@ impl Desktop {
                         .when(directions.is_none(), |row| {
                             row.child(if meter == Meter::Memory {
                                 text("performance.memory.usage")
-                            } else if device.gpu(&self.snapshot).is_some_and(|gpu| {
-                                gpu.util_source
-                                    == argus_core::hardware::GpuUtilSource::LinuxDrmFdinfo
-                            }) {
-                                text("performance.gpu.utilSource.linuxDrmFdinfo")
+                            } else if let Some(gpu) = device.gpu(&self.snapshot) {
+                                match gpu.util_source {
+                                    GpuUtilSource::LinuxDrmFdinfo => {
+                                        text("performance.gpu.utilSource.linuxDrmFdinfo")
+                                    }
+                                    GpuUtilSource::LinuxXeGtResidency => {
+                                        text("performance.gpu.utilSource.linuxXeGtResidency")
+                                    }
+                                    _ => text("performance.cpu.utilization"),
+                                }
                             } else if meter.percent_axis() {
                                 text("performance.cpu.utilization")
                             } else {

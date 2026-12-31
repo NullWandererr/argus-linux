@@ -561,6 +561,7 @@
       "windows": "Windows 引擎",
       "process": "进程引擎计数",
       "linuxDrmFdinfo": "可见进程的 GPU 使用率",
+      "linuxXeGtResidency": "估算活动率（深度空闲时间最短的 GT）",
       "nvml": "NVIDIA 核心"
     },
     "engineUtilization": "引擎利用率",

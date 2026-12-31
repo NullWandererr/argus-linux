@@ -586,6 +586,7 @@
       "windows": "Механизмы Windows",
       "process": "Механизмы процессов",
       "linuxDrmFdinfo": "Загрузка GPU видимыми процессами",
+      "linuxXeGtResidency": "Оценка активности (GT с наименьшим временем в глубоком простое)",
       "nvml": "Ядро GPU NVIDIA"
     },
     "engineUtilization": "Использование механизма",

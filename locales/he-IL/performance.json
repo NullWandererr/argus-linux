@@ -577,6 +577,7 @@
       "windows": "מנועי Windows",
       "process": "מנועי תהליכים",
       "linuxDrmFdinfo": "שימוש במעבד הגרפי (GPU) על ידי תהליכים גלויים",
+      "linuxXeGtResidency": "פעילות משוערת (יחידת ה־GT הפעילה ביותר מחוץ למנוחה עמוקה)",
       "nvml": "ליבת GPU של NVIDIA"
     },
     "engineUtilization": "ניצול מנועים",

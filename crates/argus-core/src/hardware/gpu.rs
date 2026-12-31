@@ -85,6 +85,8 @@ pub enum GpuUtilSource {
     LinuxSysfs,
     LinuxDrmFdinfo,
     Unavailable,
+    /// Estimated time out of deep idle on the busiest Intel Xe GT.
+    LinuxXeGtResidency,
 }
 
 impl GpuUtilSource {
@@ -95,6 +97,7 @@ impl GpuUtilSource {
             Self::Nvml => "nvml",
             Self::LinuxSysfs => "linuxSysfs",
             Self::LinuxDrmFdinfo => "linuxDrmFdinfo",
+            Self::LinuxXeGtResidency => "linuxXeGtResidency",
             Self::Unavailable => "unavailable",
         }
     }

@@ -573,6 +573,7 @@
       "windows": "Windows altyapıları",
       "process": "İşlem altyapıları",
       "linuxDrmFdinfo": "Görülebilen işlemlerin GPU kullanımı",
+      "linuxXeGtResidency": "Tahmini etkinlik (derin boşta kalma süresi en kısa GT)",
       "nvml": "NVIDIA GPU çekirdeği"
     },
     "engineUtilization": "Altyapı kullanımı",

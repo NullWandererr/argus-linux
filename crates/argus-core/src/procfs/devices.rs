@@ -55,6 +55,7 @@ pub(super) struct DeviceCounters {
     net_at: Option<Instant>,
     nvml: Option<super::nvidia::Session>,
     intel: super::intel::IntelGpus,
+    xe: HashMap<String, super::xe::GtActivity>,
 }
 
 impl DeviceCounters {
@@ -78,6 +79,7 @@ impl DeviceCounters {
             net_at: None,
             nvml: None,
             intel: super::intel::IntelGpus::default(),
+            xe: HashMap::new(),
         }
     }
 
@@ -167,7 +169,13 @@ impl DeviceCounters {
             cpu: self.cpu.clone(),
             disks,
             nics,
-            gpus: gpu_usage(processes, &mut self.nvml, &mut self.intel),
+            gpus: gpu_usage(
+                processes,
+                &mut self.nvml,
+                &mut self.intel,
+                &mut self.xe,
+                Path::new("/sys/class/drm"),
+            ),
             ..Hardware::default()
         };
         self.sensors.sample(&mut hw);
@@ -348,8 +356,11 @@ fn gpu_usage(
     processes: &mut [crate::ProcessRow],
     cached: &mut Option<super::nvidia::Session>,
     intel: &mut super::intel::IntelGpus,
+    xe: &mut HashMap<String, super::xe::GtActivity>,
+    drm: &Path,
 ) -> Vec<GpuStats> {
-    let Ok(cards) = fs::read_dir("/sys/class/drm") else {
+    let mut previous_xe = std::mem::take(xe);
+    let Ok(cards) = fs::read_dir(drm) else {
         *cached = None;
         intel.utilization(processes, &[]);
         return Vec::new();
@@ -411,6 +422,13 @@ fn gpu_usage(
                     gpu.util_source = GpuUtilSource::LinuxSysfs;
                 } else if vendor.trim() == "0x8086" && driver.as_deref() == Some("i915") {
                     intel_clients.push(id.clone());
+                } else if vendor.trim() == "0x8086" && driver.as_deref() == Some("xe") {
+                    let mut activity = previous_xe.remove(&id).unwrap_or_default();
+                    if let Some(rate) = activity.sample(&device, Instant::now()) {
+                        gpu.util = rate;
+                        gpu.util_source = GpuUtilSource::LinuxXeGtResidency;
+                    }
+                    xe.insert(id.clone(), activity);
                 }
                 if nvidia
                     && let Some(session) = nvml
@@ -463,5 +481,85 @@ mod tests {
             "auto",
             "Runtime D3 status: Disabled by default\n"
         ));
+    }
+}
+
+#[cfg(test)]
+mod xe_tests {
+    use super::*;
+    use std::{
+        os::unix::fs::symlink,
+        time::{Duration, SystemTime, UNIX_EPOCH},
+    };
+
+    #[test]
+    fn xe_samples_follow_the_pci_device_power_state_and_counter_availability() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("argus-xe-{}-{nonce}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let card = root.join("card2");
+        let device = root.join("0000:00:02.0");
+        let gt = device.join("tile0/gt0/gtidle");
+        let counter = gt.join("idle_residency_ms");
+        fs::create_dir(&card).unwrap();
+        fs::create_dir_all(&gt).unwrap();
+        fs::create_dir(device.join("power")).unwrap();
+        symlink(&device, card.join("device")).unwrap();
+        symlink("/sys/bus/pci/drivers/xe", device.join("driver")).unwrap();
+        fs::write(device.join("vendor"), "0x8086\n").unwrap();
+        fs::write(device.join("power/runtime_status"), "active\n").unwrap();
+        fs::write(&counter, "10\n").unwrap();
+        let mut nvml = None;
+        let mut intel = super::super::intel::IntelGpus::default();
+        let mut xe = HashMap::new();
+        let mut sample = || gpu_usage(&mut [], &mut nvml, &mut intel, &mut xe, &root).remove(0);
+        assert_eq!(sample().util_source, GpuUtilSource::Unavailable);
+        std::thread::sleep(Duration::from_millis(5));
+        let gpu = sample();
+        assert_eq!(gpu.info.id, "0000:00:02.0");
+        assert_eq!(gpu.util_source, GpuUtilSource::LinuxXeGtResidency);
+        assert_eq!(gpu.util, 100.0);
+
+        fs::write(device.join("power/runtime_status"), "suspended").unwrap();
+        let gpu = sample();
+        assert!(gpu.low_power);
+        assert_eq!(gpu.util_source, GpuUtilSource::Unavailable);
+        fs::write(device.join("power/runtime_status"), "active").unwrap();
+        assert_eq!(sample().util_source, GpuUtilSource::Unavailable);
+        fs::write(&counter, "not a counter").unwrap();
+        assert_eq!(sample().util_source, GpuUtilSource::Unavailable);
+        fs::remove_file(&counter).unwrap();
+        assert_eq!(sample().util_source, GpuUtilSource::Unavailable);
+        fs::write(&counter, "20").unwrap();
+        assert_eq!(sample().util_source, GpuUtilSource::Unavailable);
+
+        fs::write(device.join("gpu_busy_percent"), "27").unwrap();
+        let gpu = sample();
+        assert_eq!(gpu.util_source, GpuUtilSource::LinuxSysfs);
+        assert_eq!(gpu.util, 27.0);
+        fs::remove_file(device.join("gpu_busy_percent")).unwrap();
+        assert_eq!(sample().util_source, GpuUtilSource::Unavailable);
+
+        let mut activity = super::super::xe::GtActivity::default();
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        fs::write(device.join("power/control"), "auto").unwrap();
+        fs::write(device.join("power/autosuspend_delay_ms"), "1000").unwrap();
+        fs::write(device.join("power/runtime_suspended_time"), "19").unwrap();
+        assert_eq!(activity.sample(&device, at(0)), None);
+        fs::write(&counter, "70").unwrap();
+        assert_eq!(activity.sample(&device, at(250)), Some(80.0));
+        fs::remove_file(&counter).unwrap();
+        assert_eq!(activity.sample(&device, at(500)), Some(80.0));
+        assert_eq!(activity.sample(&device, at(2500)), None);
+        fs::write(&counter, "75").unwrap();
+        fs::write(device.join("power/runtime_suspended_time"), "1000").unwrap();
+        assert_eq!(activity.sample(&device, at(2550)), None);
+        fs::write(&counter, "175").unwrap();
+        assert_eq!(activity.sample(&device, at(2650)), Some(0.0));
+        fs::remove_dir_all(&root).unwrap();
     }
 }

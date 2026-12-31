@@ -581,6 +581,7 @@
       "windows": "Moteurs Windows",
       "process": "Moteurs de processus",
       "linuxDrmFdinfo": "Utilisation du GPU par les processus visibles",
+      "linuxXeGtResidency": "Activité estimée (GT le plus actif hors veille profonde)",
       "nvml": "Cœur GPU NVIDIA"
     },
     "engineUtilization": "Utilisation du moteur",

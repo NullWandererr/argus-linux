@@ -581,6 +581,7 @@
       "windows": "Mecanismos do Windows",
       "process": "Mecanismos de processo",
       "linuxDrmFdinfo": "Uso da GPU pelos processos visíveis",
+      "linuxXeGtResidency": "Atividade estimada (GT mais ativo fora do repouso profundo)",
       "nvml": "Núcleo da GPU NVIDIA"
     },
     "engineUtilization": "Utilização de mecanismo",

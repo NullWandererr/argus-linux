@@ -573,6 +573,7 @@
       "windows": "Windows engines",
       "process": "Process engines",
       "linuxDrmFdinfo": "GPU usage by visible processes",
+      "linuxXeGtResidency": "Estimated activity (busiest GT outside deep idle)",
       "nvml": "NVIDIA GPU core"
     },
     "engineUtilization": "Engine utilization",

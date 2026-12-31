@@ -576,6 +576,7 @@
       "windows": "Windows-Engines",
       "process": "Prozess-Engine-Zähler",
       "linuxDrmFdinfo": "GPU-Auslastung durch sichtbare Prozesse",
+      "linuxXeGtResidency": "Geschätzte Aktivität (aktivste GT außerhalb des Tiefschlafs)",
       "nvml": "NVIDIA-GPU-Kern"
     },
     "engineUtilization": "Engine-Auslastung",

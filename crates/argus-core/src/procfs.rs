@@ -13,6 +13,7 @@ mod intel;
 mod task_tree;
 pub use task_tree::TaskTree;
 mod nvidia;
+mod xe;
 use crate::{ProcessBirthMs, ProcessRow, Snapshot, SystemStats};
 use devices::{DeviceCounters, Transfer};
 

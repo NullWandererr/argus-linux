@@ -571,6 +571,7 @@
       "windows": "Windowsエンジン",
       "process": "プロセスエンジン",
       "linuxDrmFdinfo": "取得可能なプロセスの GPU 使用率",
+      "linuxXeGtResidency": "推定アクティビティ（ディープアイドル時間が最も短い GT）",
       "nvml": "NVIDIA GPUコア"
     },
     "engineUtilization": "エンジン使用率",

@@ -561,6 +561,7 @@
       "windows": "Windows 엔진",
       "process": "프로세스별 엔진 카운터",
       "linuxDrmFdinfo": "조회 가능한 프로세스의 GPU 사용률",
+      "linuxXeGtResidency": "예상 활동률(깊은 유휴 상태에 가장 짧게 머문 GT)",
       "nvml": "NVIDIA GPU 코어"
     },
     "engineUtilization": "엔진 사용률",

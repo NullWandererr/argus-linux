@@ -581,6 +581,7 @@
       "windows": "Рушії Windows",
       "process": "Рушії процесів",
       "linuxDrmFdinfo": "Використання GPU видимими процесами",
+      "linuxXeGtResidency": "Оцінка активності (GT із найменшим часом у глибокому простої)",
       "nvml": "Графічне ядро NVIDIA"
     },
     "engineUtilization": "Завантаження рушія",
