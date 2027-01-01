@@ -9,12 +9,27 @@ const PORTABLE: &str = "dev.argus.taskmanager.linux.appimage.desktop";
 const MARKER: &str = "X-Argus-AppImage-Shortcut=true";
 const PORTABLE_ICON: &[u8] = include_bytes!("../../../resources/icons/256x256.png");
 
+pub(super) struct AppImage {
+    pub path: std::path::PathBuf,
+    pub extracted: bool,
+}
+
 // Other programs launched from the AppImage can inherit its environment.
-pub(super) fn running_appimage() -> Option<std::path::PathBuf> {
-    let appdir = std::fs::canonicalize(std::env::var_os("APPDIR")?).ok()?;
-    let image = std::path::PathBuf::from(std::env::var_os("APPIMAGE")?);
-    (image.is_absolute() && std::env::current_exe().ok()? == appdir.join("usr/bin/argus"))
-        .then_some(image)
+pub(super) fn running_appimage() -> Option<AppImage> {
+    use std::{fs, os::unix::fs::MetadataExt};
+    let appdir = fs::canonicalize(std::env::var_os("APPDIR")?).ok()?;
+    let path = std::path::PathBuf::from(std::env::var_os("APPIMAGE")?);
+    if !path.is_absolute() || std::env::current_exe().ok()? != appdir.join("usr/bin/argus") {
+        return None;
+    }
+    // With --appimage-extract-and-run the runtime consumes the flag. The
+    // extracted AppDir shares its parent's filesystem; a mounted image does not.
+    let extracted = std::env::var_os("APPIMAGE_EXTRACT_AND_RUN").is_some()
+        || fs::metadata(&appdir)
+            .ok()
+            .zip(appdir.parent().and_then(|p| fs::metadata(p).ok()))
+            .is_some_and(|(dir, parent)| dir.dev() == parent.dev());
+    Some(AppImage { path, extracted })
 }
 
 pub(super) fn window_app_id(integrate: bool) -> &'static str {
@@ -43,8 +58,21 @@ fn launcher_data_home(
         })
 }
 
+fn launcher_exec(filename: &str, extracted: bool) -> String {
+    let mut quoted = filename.replace('%', "%%");
+    for ch in ['\\', '"', '$', '`'] {
+        quoted = quoted.replace(ch, &format!("\\{ch}"));
+    }
+    let prefix = if extracted {
+        "/usr/bin/env APPIMAGE_EXTRACT_AND_RUN=1 "
+    } else {
+        ""
+    };
+    format!("Exec={prefix}\"{}\"", quoted.replace('\\', "\\\\"))
+}
+
 /// KDE's _launch action needs a desktop entry even when Argus itself is portable.
-fn appimage_launcher(image: &std::path::Path, refresh_for_shortcut: bool) -> anyhow::Result<()> {
+fn appimage_launcher(image: &AppImage, refresh_for_shortcut: bool) -> anyhow::Result<()> {
     use std::{env, fs, io, io::Write};
     let data = launcher_data_home(env::var_os("XDG_DATA_HOME"), env::var_os("HOME"))
         .ok_or_else(|| anyhow::anyhow!("Missing user data directory"))?;
@@ -57,7 +85,8 @@ fn appimage_launcher(image: &std::path::Path, refresh_for_shortcut: bool) -> any
         .to_str()
         .filter(|s| !s.chars().any(char::is_control))
         .ok_or_else(|| anyhow::anyhow!("Invalid launcher path"))?;
-    let image = fs::canonicalize(image)?;
+    let exec = launcher_exec(filename, image.extracted);
+    let image = fs::canonicalize(&image.path)?;
     let refresh_link = || -> anyhow::Result<()> {
         use std::os::unix::fs::symlink;
         fs::create_dir_all(&link_dir)?;
@@ -75,11 +104,6 @@ fn appimage_launcher(image: &std::path::Path, refresh_for_shortcut: bool) -> any
         }
         Ok(())
     };
-    let mut quoted = filename.replace('%', "%%");
-    for ch in ['\\', '"', '$', '`'] {
-        quoted = quoted.replace(ch, &format!("\\{ch}"));
-    }
-    let exec = format!("Exec=\"{}\"", quoted.replace('\\', "\\\\"));
     let icon_name = icon
         .to_str()
         .ok_or_else(|| anyhow::anyhow!("Invalid icon path"))?;
@@ -456,6 +480,17 @@ mod tests {
         for home in ["", "relative"] {
             assert_eq!(launcher_data_home(None, Some(home.into())), None);
         }
+    }
+
+    #[test]
+    fn extracted_shortcuts_preserve_the_runtime_mode_and_path_quoting() {
+        let path = "/home/a b/100%/Argus.AppImage";
+        let normal = super::launcher_exec(path, false);
+        assert_eq!(normal, r#"Exec="/home/a b/100%%/Argus.AppImage""#);
+        assert_eq!(
+            super::launcher_exec(path, true),
+            r#"Exec=/usr/bin/env APPIMAGE_EXTRACT_AND_RUN=1 "/home/a b/100%%/Argus.AppImage""#
+        );
     }
 
     #[test]

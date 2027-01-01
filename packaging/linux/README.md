@@ -22,7 +22,7 @@ Download the x86-64 `.AppImage` and its matching `.AppImage.sha256` from the [la
 sha256sum -c ./*.AppImage.sha256 && chmod +x ./*.AppImage && ./*.AppImage
 ```
 
-The AppImage runs directly. It shares Argus preferences and history with the per-user installation. It requires glibc 2.39 or newer and desktop graphics libraries. If FUSE is unavailable, run `./Argus-Linux-*.AppImage --appimage-extract-and-run`.
+The AppImage runs directly. It shares Argus preferences and history with the per-user installation. It requires glibc 2.39 or newer and desktop graphics libraries. If FUSE is unavailable, run `./Argus-Linux-*.AppImage --appimage-extract-and-run`. Argus then uses the same extraction mode for its KDE keyboard shortcut and when restarting after an in-app update.
 
 Open the AppImage once to register its taskbar icon in your profile. In KDE, choose your shortcut under **Settings → Keyboard shortcuts → Open Argus**. If you move or rename the AppImage, open it from its new location to update the launcher.
 

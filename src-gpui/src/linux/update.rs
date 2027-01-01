@@ -15,12 +15,13 @@ struct Target {
     path: PathBuf,
     dev: u64,
     ino: u64,
+    extracted: bool,
 }
 
 impl Target {
     fn detect() -> Option<Self> {
-        let (kind, path) = if let Some(image) = launch_key::running_appimage() {
-            ("AppImage", image.canonicalize().ok()?)
+        let (kind, path, extracted) = if let Some(image) = launch_key::running_appimage() {
+            ("AppImage", image.path.canonicalize().ok()?, image.extracted)
         } else {
             let data = env::var_os("XDG_DATA_HOME")
                 .map(PathBuf::from)
@@ -38,7 +39,7 @@ impl Target {
             {
                 return None;
             }
-            ("run", expected)
+            ("run", expected, false)
         };
         let info = fs::metadata(&path).ok()?;
         Some(Self {
@@ -46,6 +47,7 @@ impl Target {
             path,
             dev: info.dev(),
             ino: info.ino(),
+            extracted,
         })
     }
 }
@@ -191,8 +193,12 @@ impl Desktop {
         cx.notify();
         cx.spawn(async move |owner, cx| {
             let installed = smol::unblock(move || {
+                let mut install = helper("install");
+                if target.extracted {
+                    install.env("APPIMAGE_EXTRACT_AND_RUN", "1");
+                }
                 result(
-                    helper("install")
+                    install
                         .arg(tag)
                         .arg(target.kind)
                         .arg(target.path)
