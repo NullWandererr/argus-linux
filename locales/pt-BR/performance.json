@@ -576,6 +576,8 @@
     }
   },
   "gpu": {
+    "xeActivityHint": "Tempo que o bloco mais ativo da GPU passa fora do repouso profundo. Uma tela com alta taxa de atualização pode mantê-lo ativo mesmo com pouca carga 3D.",
+    "xeSampleInterval": "Intervalo de medição da GPU · {seconds} s",
     "utilizationHint": "Usa o mecanismo mais ocupado junto com leituras de processos e drivers.",
     "utilSource": {
       "windows": "Mecanismos do Windows",

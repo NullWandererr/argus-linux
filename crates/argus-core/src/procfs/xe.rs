@@ -15,12 +15,12 @@ pub(super) struct GtActivity {
     previous: Option<(Instant, Residency)>,
     suspended_ms: Option<u64>,
     last_limited_poll: Option<Instant>,
-    rate: Option<f32>,
+    reading: Option<(f32, Duration)>,
 }
 
 impl GtActivity {
     // The caller only keeps this sampler for an awake, present Xe adapter.
-    pub(super) fn sample(&mut self, device: &Path, now: Instant) -> Option<f32> {
+    pub(super) fn sample(&mut self, device: &Path, now: Instant) -> Option<(f32, Duration)> {
         let power = device.join("power");
         // The adapter might have slept and resumed between polls.
         let suspended = read_ms(&power.join("runtime_suspended_time"));
@@ -37,20 +37,21 @@ impl GtActivity {
             && now.saturating_duration_since(last)
                 < Duration::from_millis(delay).saturating_add(Duration::from_secs(1))
         {
-            return self.rate;
+            return self.reading;
         }
 
         let current = read_residency(device);
         let previous = self.previous.take();
-        self.rate = match (&previous, &current) {
+        self.reading = match (&previous, &current) {
             (Some((at, before)), Some(after)) => {
-                busiest_gt(before, after, now.saturating_duration_since(*at))
+                let elapsed = now.saturating_duration_since(*at);
+                busiest_gt(before, after, elapsed).map(|percent| (percent, elapsed))
             }
             _ => None,
         };
         self.last_limited_poll = (previous.is_some() || current.is_none()).then_some(now);
         self.previous = current.map(|reading| (now, reading));
-        self.rate
+        self.reading
     }
 }
 

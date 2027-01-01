@@ -576,6 +576,8 @@
     }
   },
   "gpu": {
+    "xeActivityHint": "Temps passé hors veille profonde par le bloc le plus actif du GPU. Un écran à fréquence élevée peut le maintenir éveillé même avec une faible charge 3D.",
+    "xeSampleInterval": "Intervalle de mesure du GPU · {seconds} s",
     "utilizationHint": "Utilise le moteur le plus actif ainsi que les relevés des processus et pilotes.",
     "utilSource": {
       "windows": "Moteurs Windows",

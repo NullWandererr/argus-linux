@@ -136,6 +136,9 @@ pub struct GpuStats {
     /// Busiest engine, supplemented by process and GPU-core telemetry, 0–100.
     pub util: f32,
     pub util_source: GpuUtilSource,
+    /// Elapsed time between the two hardware reads used for the current estimate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub util_sample_interval_ms: Option<u64>,
     /// Per engine name, aligned with `info.engines`.
     pub engines: Vec<f32>,
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
@@ -500,6 +503,7 @@ impl GpuTracker {
                     details: None,
                     util: 0.0,
                     util_source: GpuUtilSource::Windows,
+                    util_sample_interval_ms: None,
                     engines: vec![0.0; a.info.engines.len()],
                     dedicated_used: 0,
                     shared_used: 0,
@@ -1494,6 +1498,7 @@ mod tests {
             }),
             util: 1.0,
             util_source: GpuUtilSource::Windows,
+            util_sample_interval_ms: None,
             engines: vec![1.0],
             dedicated_used: 0,
             shared_used: 0,

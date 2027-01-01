@@ -571,6 +571,8 @@
     }
   },
   "gpu": {
+    "xeActivityHint": "Zeit, die der aktivste GPU-Block außerhalb des tiefen Ruhezustands verbringt. Eine hohe Bildwiederholrate kann ihn auch bei geringer 3D-Last wach halten.",
+    "xeSampleInterval": "GPU-Messintervall · {seconds} s",
     "utilizationHint": "Basiert auf der am stärksten ausgelasteten Engine sowie Prozess- und Treiberwerten.",
     "utilSource": {
       "windows": "Windows-Engines",

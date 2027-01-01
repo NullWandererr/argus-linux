@@ -556,6 +556,8 @@
     }
   },
   "gpu": {
+    "xeActivityHint": "最活跃的 GPU 单元处于深度空闲状态之外的时间。高刷新率显示器可能使其在 3D 负载较低时仍保持活动。",
+    "xeSampleInterval": "GPU 采样间隔 · {seconds} 秒",
     "utilizationHint": "取最忙引擎并结合进程与驱动读数。",
     "utilSource": {
       "windows": "Windows 引擎",

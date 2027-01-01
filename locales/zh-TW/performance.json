@@ -556,6 +556,8 @@
     }
   },
   "gpu": {
+    "xeActivityHint": "最活躍的 GPU 單元處於深度閒置狀態以外的時間。高更新率螢幕可能使其在 3D 負載很低時仍維持運作。",
+    "xeSampleInterval": "GPU 取樣間隔 · {seconds} 秒",
     "utilizationHint": "取最忙碌引擎並結合處理程序與驅動程式讀數。",
     "utilSource": {
       "windows": "Windows 引擎",

@@ -568,6 +568,8 @@
     }
   },
   "gpu": {
+    "xeActivityHint": "En etkin GPU bloğunun derin boşta kalma durumu dışında geçirdiği süre. Yüksek ekran yenileme hızı, 3B yük düşükken bile bloğu etkin tutabilir.",
+    "xeSampleInterval": "GPU ölçüm aralığı · {seconds} sn",
     "utilizationHint": "En yoğun motoru, işlem ve sürücü okumalarıyla birlikte temel alır.",
     "utilSource": {
       "windows": "Windows altyapıları",

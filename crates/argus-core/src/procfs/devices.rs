@@ -424,8 +424,9 @@ fn gpu_usage(
                     intel_clients.push(id.clone());
                 } else if vendor.trim() == "0x8086" && driver.as_deref() == Some("xe") {
                     let mut activity = previous_xe.remove(&id).unwrap_or_default();
-                    if let Some(rate) = activity.sample(&device, Instant::now()) {
+                    if let Some((rate, elapsed)) = activity.sample(&device, Instant::now()) {
                         gpu.util = rate;
+                        gpu.util_sample_interval_ms = u64::try_from(elapsed.as_millis()).ok();
                         gpu.util_source = GpuUtilSource::LinuxXeGtResidency;
                     }
                     xe.insert(id.clone(), activity);
@@ -522,10 +523,12 @@ mod xe_tests {
         assert_eq!(gpu.info.id, "0000:00:02.0");
         assert_eq!(gpu.util_source, GpuUtilSource::LinuxXeGtResidency);
         assert_eq!(gpu.util, 100.0);
+        assert!(gpu.util_sample_interval_ms.is_some_and(|ms| ms >= 5));
 
         fs::write(device.join("power/runtime_status"), "suspended").unwrap();
         let gpu = sample();
         assert!(gpu.low_power);
+        assert_eq!(gpu.util_sample_interval_ms, None);
         assert_eq!(gpu.util_source, GpuUtilSource::Unavailable);
         fs::write(device.join("power/runtime_status"), "active").unwrap();
         assert_eq!(sample().util_source, GpuUtilSource::Unavailable);
@@ -540,6 +543,7 @@ mod xe_tests {
         let gpu = sample();
         assert_eq!(gpu.util_source, GpuUtilSource::LinuxSysfs);
         assert_eq!(gpu.util, 27.0);
+        assert_eq!(gpu.util_sample_interval_ms, None);
         fs::remove_file(device.join("gpu_busy_percent")).unwrap();
         assert_eq!(sample().util_source, GpuUtilSource::Unavailable);
 
@@ -551,15 +555,41 @@ mod xe_tests {
         fs::write(device.join("power/runtime_suspended_time"), "19").unwrap();
         assert_eq!(activity.sample(&device, at(0)), None);
         fs::write(&counter, "70").unwrap();
-        assert_eq!(activity.sample(&device, at(250)), Some(80.0));
+        assert_eq!(
+            activity.sample(&device, at(250)),
+            Some((80.0, Duration::from_millis(250)))
+        );
         fs::remove_file(&counter).unwrap();
-        assert_eq!(activity.sample(&device, at(500)), Some(80.0));
-        assert_eq!(activity.sample(&device, at(2500)), None);
+        assert_eq!(
+            activity.sample(&device, at(500)),
+            Some((80.0, Duration::from_millis(250)))
+        );
+        fs::write(&counter, "1195").unwrap();
+        assert_eq!(
+            activity.sample(&device, at(2500)),
+            Some((50.0, Duration::from_millis(2250)))
+        );
+        assert_eq!(
+            activity.sample(&device, at(2525)),
+            Some((50.0, Duration::from_millis(2250)))
+        );
         fs::write(&counter, "75").unwrap();
         fs::write(device.join("power/runtime_suspended_time"), "1000").unwrap();
         assert_eq!(activity.sample(&device, at(2550)), None);
         fs::write(&counter, "175").unwrap();
-        assert_eq!(activity.sample(&device, at(2650)), Some(0.0));
+        assert_eq!(
+            activity.sample(&device, at(2650)),
+            Some((0.0, Duration::from_millis(100)))
+        );
+        fs::write(&counter, "10").unwrap();
+        assert_eq!(activity.sample(&device, at(4650)), None);
+        fs::write(&counter, "1010").unwrap();
+        assert_eq!(
+            activity.sample(&device, at(6650)),
+            Some((50.0, Duration::from_secs(2)))
+        );
+        fs::remove_file(&counter).unwrap();
+        assert_eq!(activity.sample(&device, at(8650)), None);
         fs::remove_dir_all(&root).unwrap();
     }
 }

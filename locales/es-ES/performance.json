@@ -576,6 +576,8 @@
     }
   },
   "gpu": {
+    "xeActivityHint": "Tiempo que el bloque más activo de la GPU pasa fuera del reposo profundo. Una pantalla con alta frecuencia de refresco puede mantenerlo despierto incluso con poca carga 3D.",
+    "xeSampleInterval": "Intervalo de la GPU · {seconds} s",
     "utilizationHint": "Toma el motor más ocupado junto con las lecturas de procesos y controladores.",
     "utilSource": {
       "windows": "Motores Windows",

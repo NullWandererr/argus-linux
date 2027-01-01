@@ -236,6 +236,14 @@ impl Device {
     }
 }
 
+// Allow half a refresh of scheduling jitter before displaying a separate interval.
+fn slower_gpu_interval(gpu: &GpuStats, refresh_seconds: u64) -> Option<String> {
+    let ms = gpu.util_sample_interval_ms?;
+    (gpu.util_source == GpuUtilSource::LinuxXeGtResidency
+        && ms >= refresh_seconds.saturating_mul(1500))
+    .then(|| argus_view_logic::regional::decimal(ms as f64 / 1000., 1))
+}
+
 fn gpu_level(gpu: &GpuStats) -> Option<f64> {
     (gpu.util_source != argus_core::hardware::GpuUtilSource::Unavailable).then_some(gpu.util as f64)
 }
@@ -488,6 +496,32 @@ fn axis(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn separate_gpu_interval_requires_a_slower_xe_measurement() {
+        use argus_core::hardware::{GpuStats, GpuUtilSource};
+        let shown = |source, ms, seconds| {
+            let gpu = GpuStats {
+                util_source: source,
+                util_sample_interval_ms: ms,
+                ..Default::default()
+            };
+            super::slower_gpu_interval(&gpu, seconds).is_some()
+        };
+        let xe = GpuUtilSource::LinuxXeGtResidency;
+        assert!(shown(xe, Some(2030), 1));
+        assert!(!shown(xe, Some(2030), 2));
+        assert!(!shown(xe, Some(1060), 1));
+        assert!(!shown(xe, None, 1));
+        for other in [
+            GpuUtilSource::LinuxSysfs,
+            GpuUtilSource::LinuxDrmFdinfo,
+            GpuUtilSource::Nvml,
+            GpuUtilSource::Unavailable,
+        ] {
+            assert!(!shown(other, Some(2030), 1));
+        }
+    }
+
     use super::{Device, Meter, Meters};
     use argus_core::{
         Snapshot,
@@ -1118,15 +1152,33 @@ impl Desktop {
                             )
                         })
                         .when(directions.is_none(), |row| {
+                            if let Some(gpu) = device.gpu(&self.snapshot)
+                                && gpu.util_source == GpuUtilSource::LinuxXeGtResidency
+                            {
+                                return row.child(
+                                    div()
+                                        .id("xe-activity-legend")
+                                        .child(text(
+                                            "performance.gpu.utilSource.linuxXeGtResidency",
+                                        ))
+                                        .tooltip(|w, cx| {
+                                            gpui_kit::component::tooltip::Tooltip::element(
+                                                |_, _| {
+                                                    div().w(px(320.)).child(text(
+                                                        "performance.gpu.xeActivityHint",
+                                                    ))
+                                                },
+                                            )
+                                            .build(w, cx)
+                                        }),
+                                );
+                            }
                             row.child(if meter == Meter::Memory {
                                 text("performance.memory.usage")
                             } else if let Some(gpu) = device.gpu(&self.snapshot) {
                                 match gpu.util_source {
                                     GpuUtilSource::LinuxDrmFdinfo => {
                                         text("performance.gpu.utilSource.linuxDrmFdinfo")
-                                    }
-                                    GpuUtilSource::LinuxXeGtResidency => {
-                                        text("performance.gpu.utilSource.linuxXeGtResidency")
                                     }
                                     _ => text("performance.cpu.utilization"),
                                 }
@@ -1155,6 +1207,17 @@ impl Desktop {
                         .text_xs()
                         .text_color(token("ink-2", dark))
                         .child(tr!("performance.span.seconds", count = 60))
+                        .when_some(
+                            device
+                                .gpu(&self.snapshot)
+                                .and_then(|gpu| slower_gpu_interval(gpu, self.prefs.seconds)),
+                            |row, seconds| {
+                                row.child(tr!(
+                                    "performance.gpu.xeSampleInterval",
+                                    seconds = seconds
+                                ))
+                            },
+                        )
                         .child("0"),
                 )
             })

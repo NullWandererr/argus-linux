@@ -566,6 +566,8 @@
     }
   },
   "gpu": {
+    "xeActivityHint": "最もアクティブな GPU ブロックがディープアイドル状態にない時間です。画面のリフレッシュレートが高いと、3D 負荷が低くても動作状態が続く場合があります。",
+    "xeSampleInterval": "GPU の測定間隔 · {seconds} 秒",
     "utilizationHint": "最も負荷の高いエンジンを基準に、プロセスとドライバーの値を併用しています。",
     "utilSource": {
       "windows": "Windowsエンジン",

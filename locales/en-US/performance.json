@@ -568,6 +568,8 @@
     }
   },
   "gpu": {
+    "xeActivityHint": "Time the busiest GPU block spends outside deep idle. A high display refresh rate can keep it awake even with little 3D work.",
+    "xeSampleInterval": "GPU sample interval · {seconds} s",
     "utilizationHint": "Uses the busiest engine alongside process and driver readings.",
     "utilSource": {
       "windows": "Windows engines",

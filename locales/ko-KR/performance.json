@@ -556,6 +556,8 @@
     }
   },
   "gpu": {
+    "xeActivityHint": "가장 활발한 GPU 블록이 깊은 유휴 상태를 벗어나 있는 시간입니다. 화면 주사율이 높으면 3D 부하가 낮아도 이 블록이 활성 상태로 유지될 수 있습니다.",
+    "xeSampleInterval": "GPU 측정 간격 · {seconds}초",
     "utilizationHint": "가장 바쁜 엔진을 기준으로 프로세스 및 드라이버 수치를 함께 반영합니다.",
     "utilSource": {
       "windows": "Windows 엔진",
