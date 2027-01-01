@@ -42,10 +42,10 @@ Close Argus and repeat the installation steps with the two files from the new re
 
 The published x86-64 installer was built on Debian and verified on Debian and Bazzite.
 
-Revision 5 of application version `0.1.0-alpha.1` provides the installer and AppImage with the same executable and Linux third-party notices. The AppImage also includes its runtime license.
+Revision 6 of application version `0.1.0-alpha.1` provides the installer and AppImage with the same executable and Linux third-party notices. The AppImage also includes its runtime license.
 
 To reproduce the AppImage from the matching installer, use Python 3, binutils, squashfs-tools, desktop-file-utils and zsync. Use the x86-64 binary and license from the [pinned Type 2 runtime](https://github.com/AppImage/type2-runtime/tree/fedfad51acc2860b2916a1eef32ba4a500ff31ef). The script checks the runtime digest before building.
 
 ```sh
-python3 packaging/linux/build-appimage.py ./Argus-Linux-*.run ./runtime-x86_64 ./runtime-LICENSE ./dist --revision 5
+python3 packaging/linux/build-appimage.py ./Argus-Linux-*.run ./runtime-x86_64 ./runtime-LICENSE ./dist --revision 6
 ```
