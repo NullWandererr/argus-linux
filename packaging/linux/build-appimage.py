@@ -13,6 +13,7 @@ parser.add_argument("runtime", type=Path, help="AppImage type2-runtime x86-64, c
 parser.add_argument("runtime_license", type=Path)
 parser.add_argument("output", type=Path)
 parser.add_argument("--revision", type=int, required=True)
+parser.add_argument("--standalone", action="store_true", help="Build without an external zsync feed or index")
 args = parser.parse_args()
 if args.revision < 1:
     parser.error("Revision must be positive")
@@ -35,16 +36,19 @@ with TemporaryDirectory(dir=args.output) as tmp:
     for folder in (doc, binary.parent, icon.parent, entry.parent):
         folder.mkdir(parents=True)
     with ZipFile(args.installer) as package:
+        if "REVISION" in package.namelist() and int(package.read("REVISION")) != args.revision:
+            parser.error("Revision differs from the installer")
         for member, target in [("argus", binary), ("logo.svg", icon), ("LICENSE", doc / "LICENSE"),
                                ("THIRD-PARTY-NOTICES.txt", doc / "THIRD-PARTY-NOTICES.txt"), ("VERSION", doc / "VERSION")]:
             target.write_bytes(package.read(member))
     revision = f"{(doc / 'VERSION').read_text().strip()}-r{args.revision}"
     image = stage / f"Argus-Linux-{revision}-x86_64.AppImage"
     shutil.copyfile(args.runtime_license, doc / "AppImage-runtime-LICENSE")
+    update_url = "" if args.standalone else f"X-AppImage-UpdateURL={homepage}\n"
     entry.write_text("[Desktop Entry]\nType=Application\nName=Argus Linux\nComment=Process and performance monitor\n"
                      f"Exec=argus\nIcon={app_id}\nTerminal=false\nCategories=System;Monitor;\n"
                      f"StartupWMClass={app_id}\nX-AppImage-Name=Argus Linux\nX-AppImage-Version={revision}\n"
-                     f"X-AppImage-Arch=x86_64\nX-AppImage-Homepage={homepage}\nX-AppImage-UpdateURL={homepage}\n")
+                     f"X-AppImage-Arch=x86_64\nX-AppImage-Homepage={homepage}\n{update_url}")
     subprocess.run(["desktop-file-validate", entry], check=True)
     # The source tree is private to this build. Normalize permissions inside
     # the image independently of the packaging user's umask.
@@ -55,7 +59,7 @@ with TemporaryDirectory(dir=args.output) as tmp:
     squash = stage / "filesystem"
     subprocess.run(["mksquashfs", app, squash, "-noappend", "-comp", "zstd", "-all-root", "-no-xattrs",
                     "-mkfs-time", "0", "-all-time", "0", "-no-progress", "-processors", "2"], check=True)
-    feed = f"gh-releases-zsync|{owner}|{project}|latest|{index}".encode("ascii")
+    feed = b"" if args.standalone else f"gh-releases-zsync|{owner}|{project}|latest|{index}".encode("ascii")
     sections = subprocess.check_output(["objdump", "-h", args.runtime], text=True)
     section = next(line.split() for line in sections.splitlines() if line.split()[1:2] == [".upd_info"])
     size, offset = int(section[2], 16), int(section[5], 16)
@@ -69,9 +73,12 @@ with TemporaryDirectory(dir=args.output) as tmp:
         out.seek(offset)
         out.write(feed.ljust(size, b"\0"))
     image.chmod(0o755)
-    subprocess.run(["zsyncmake", "-u", f"{homepage}/releases/download/linux-{revision}/{image.name}",
-                    "-o", stage / index, image], check=True)
-    for file in (image, stage / index):
+    files = [image]
+    if not args.standalone:
+        subprocess.run(["zsyncmake", "-u", f"{homepage}/releases/download/linux-{revision}/{image.name}",
+                        "-o", stage / index, image], check=True)
+        files.append(stage / index)
+    for file in files:
         digest = sha256(file.read_bytes()).hexdigest()
         (args.output / (file.name + ".sha256")).write_text(f"{digest}  {file.name}\n")
         file.replace(args.output / file.name)

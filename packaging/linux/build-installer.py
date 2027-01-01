@@ -25,6 +25,7 @@ with tempfile.TemporaryDirectory(dir=args.output.parent) as tmp:
     with ZipFile(installer, "a", compression=ZIP_DEFLATED) as package:
         package.write(here / "install.py", "__main__.py")
         package.write(here / "VERSION", "VERSION")
+        package.write(here / "REVISION", "REVISION")
         package.write(binary, "argus")
         package.write(repo / "resources/logo.svg", "logo.svg")
         for name in ("LICENSE", "THIRD-PARTY-NOTICES.txt"):

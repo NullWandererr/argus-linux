@@ -10,10 +10,11 @@ const MARKER: &str = "X-Argus-AppImage-Shortcut=true";
 const PORTABLE_ICON: &[u8] = include_bytes!("../../../resources/icons/256x256.png");
 
 // Other programs launched from the AppImage can inherit its environment.
-fn running_appimage() -> Option<std::path::PathBuf> {
+pub(super) fn running_appimage() -> Option<std::path::PathBuf> {
     let appdir = std::fs::canonicalize(std::env::var_os("APPDIR")?).ok()?;
     let image = std::path::PathBuf::from(std::env::var_os("APPIMAGE")?);
-    (image.is_absolute() && std::env::current_exe().ok()?.starts_with(appdir)).then_some(image)
+    (image.is_absolute() && std::env::current_exe().ok()? == appdir.join("usr/bin/argus"))
+        .then_some(image)
 }
 
 pub(super) fn window_app_id(integrate: bool) -> &'static str {

@@ -80,6 +80,7 @@ pub(super) struct Desktop {
     pub activate: smol::channel::Sender<String>,
     pub item_error: smol::channel::Sender<(bool, String)>,
     pub notice: Option<String>,
+    pub(super) update: super::update::Updates,
     pub choice: Option<usize>,
     pub section_scroll: ScrollHandle,
     pub picked_section: Option<usize>,
@@ -258,11 +259,15 @@ impl Desktop {
             activate,
             item_error,
             notice: None,
+            update: super::update::Updates::new(),
             choice: None,
             section_scroll: ScrollHandle::new(),
             picked_section: None,
             queries: HashMap::new(),
         };
+        if !smoke && std::env::var_os("ARGUS_PROBE_SESSION").is_none() {
+            desktop.schedule_updates(cx);
+        }
         desktop.record(snapshot, cx);
         desktop.navigate(first_page, window, cx);
         desktop
@@ -558,7 +563,7 @@ impl Desktop {
                     .rounded_full()
                     .border_1()
                     .border_color(token("stroke", dark))
-                    .child(format!("v{}", super::VERSION)),
+                    .child(format!("v{}", super::release_version())),
             )
             .child(format!(
                 "{} {}",
@@ -633,8 +638,9 @@ impl Render for Desktop {
                 .child(
                     div()
                         .text_xl()
-                        .child(format!("Argus Linux {}", super::VERSION)),
+                        .child(format!("Argus Linux {}", super::release_version())),
                 )
+                .child(self.update_panel(false, cx))
                 .child(tr!(
                     "settings.about.linuxCredits",
                     port = "NullWanderer",
@@ -760,6 +766,9 @@ impl Render for Desktop {
             )
             .when_some(self.notice.clone(), |d, msg| {
                 d.child(div().px_4().child(msg))
+            })
+            .when(self.update.banner() && self.page != Page::About, |d| {
+                d.child(self.update_panel(true, cx))
             })
             .child(self.status(cx))
     }

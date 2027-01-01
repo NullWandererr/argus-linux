@@ -18,6 +18,7 @@ use std::{fs, io};
 #[serde(default)]
 pub(super) struct Prefs {
     pub theme: String,
+    pub auto_updates: bool,
     pub motion: bool,
     pub chart_motion: bool,
     pub language: Option<Locale>,
@@ -37,6 +38,7 @@ impl Default for Prefs {
     fn default() -> Self {
         Self {
             theme: "system".into(),
+            auto_updates: true,
             motion: true,
             chart_motion: true,
             language: None,

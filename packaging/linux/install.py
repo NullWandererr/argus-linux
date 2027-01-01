@@ -88,6 +88,8 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--quiet", action="store_true", help="Evita los diálogos gráficos.")
 with ZipFile(sys.argv[0]) as package:
     version = package.read("VERSION").decode("ascii").strip()
+    if "REVISION" in package.namelist():
+        version += "-r" + package.read("REVISION").decode("ascii").strip()
 parser.add_argument("--version", action="version", version=f"Argus Linux {version}")
 args = parser.parse_args()
 try:

@@ -21,6 +21,7 @@ mod processes;
 mod shift;
 mod tables;
 mod timeline;
+mod update;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -32,6 +33,13 @@ use gpui_kit::{
 };
 
 const VERSION: &str = include_str!("../../packaging/linux/VERSION").trim_ascii();
+
+fn release_version() -> String {
+    format!(
+        "{VERSION}-r{}",
+        include_str!("../../packaging/linux/REVISION").trim_ascii()
+    )
+}
 
 struct Shell(Entity<desktop::Desktop>);
 
@@ -99,7 +107,7 @@ pub fn run() -> anyhow::Result<()> {
         .nth(1)
         .is_some_and(|arg| arg == "--version")
     {
-        println!("Argus Linux {VERSION}");
+        println!("Argus Linux {}", release_version());
         return Ok(());
     }
     let snapshot = std::env::args_os().skip(1).any(|arg| arg == "--snapshot");
@@ -178,10 +186,6 @@ pub fn run() -> anyhow::Result<()> {
                 cx,
                 move |window, cx| {
                     window.set_window_title("Argus");
-                    window.on_window_should_close(cx, |_, cx| {
-                        cx.quit();
-                        true
-                    });
                     let dark = prefs.dark(window);
                     Theme::change(
                         if dark {
@@ -196,6 +200,17 @@ pub fn run() -> anyhow::Result<()> {
                         desktop::Desktop::new(
                             initial, receive, dark, smoke, prefs, history, interval, window, cx,
                         )
+                    });
+                    let closing = desktop.downgrade();
+                    window.on_window_should_close(cx, move |_, cx| {
+                        if closing
+                            .upgrade()
+                            .is_some_and(|entity| entity.read(cx).update.installing())
+                        {
+                            return false;
+                        }
+                        cx.quit();
+                        true
                     });
                     cx.new(|_| Shell(desktop))
                 },
