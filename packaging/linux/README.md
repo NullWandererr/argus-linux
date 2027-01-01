@@ -36,7 +36,9 @@ The installer includes all [14 interface languages](../../.github/README.md#inte
 
 ## Update
 
-Close Argus and repeat the installation steps with the two files from the new release. Your preferences and history are available when you reopen the application.
+Open **About → Check for updates**. When a newer revision is available, choose **Restart and update**. Argus downloads the package for your installation, verifies its SHA-256 against GitHub Releases and reopens. Your shortcut, preferences and history are preserved. You can postpone the update or turn off automatic checks in **About**.
+
+If your copy has no **Check for updates** button, including the original r6 download, install the refreshed r6 package once. For an AppImage, close Argus and replace the old image at the same path. For a per-user installation, close Argus and run the verified `.run` again. Both copies display revision 6.
 
 ## Package provenance
 

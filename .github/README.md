@@ -8,6 +8,8 @@ The app is available in **[14 interface languages](#interface-languages)**, incl
 
 [Download Argus Linux](https://github.com/NullWandererr/argus-linux/releases/latest) · [Installation](../packaging/linux/README.md) · [Tested hardware](#tested-hardware) · [Contributing](CONTRIBUTING.md)
 
+Open **About → Check for updates** to check for a newer Linux revision. If your copy predates this button, follow the [one-time update instructions](../packaging/linux/README.md#update).
+
 ![Argus Linux Processes tab showing five resource charts, a process list and the This PC panel](preview-linux/processes-en.png)
 
 ## What you can inspect
